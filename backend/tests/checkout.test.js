@@ -1,0 +1,120 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { records } = require('../data/deliveryLocations');
+const { resolveFee, publicLocation, allowedPayments, matchFromList, DEFAULT_SETTINGS } = require('../services/delivery');
+const { buildOrder, normalisePhone } = require('../services/orderBuilder');
+const catalogue = require('../../frontend/js/products.js');
+
+const by = name => records.find(r => r.name === name);
+const settings = { ...DEFAULT_SETTINGS };
+const locations = new Map(records.map(r => [r.slug, publicLocation(r, settings)]));
+
+test('slugs are unique and every record is active with no unverified coordinates', () => {
+  assert.strictEqual(new Set(records.map(r => r.slug)).size, records.length);
+  assert.ok(records.every(r => r.active && r.latitude === null && r.longitude === null && !r.coordinatesVerified));
+});
+
+test('zone fees follow the approved list', () => {
+  const expect = { 'Nairobi CBD': 0, 'KICC': 0, 'Muthurwa': 0, 'Gikomba': 200, 'Ngara': 250, 'Kilimani': 300, 'Ruaraka environs': 300, 'Kasarani': 300, 'Makongeni, Nairobi': 300,
+    'Lavington': 400, 'Kahawa Wendani': 400, 'Ngando': 400, 'Kiambu Road (nearer sections)': 400, 'Karen': 500, 'Ruaka': 500, 'Waithaka': 500, 'Mwiki, Kasarani': 500, 'Thika Town': 500,
+    'Isinya': 500, 'Makongeni, Thika': 600, 'Limuru': 600, 'Tigoni': 600 };
+  Object.entries(expect).forEach(([name, fee]) => assert.strictEqual(resolveFee(by(name), settings), fee, name));
+  assert.strictEqual(by('Makongeni, Nairobi').slug === by('Makongeni, Thika').slug, false);
+});
+
+test('excluded places never get a Nairobi fee and cannot pay on delivery', () => {
+  ['Gatundu', 'Mavoko', 'Ndenderu'].forEach(name => {
+    const loc = locations.get(by(name).slug);
+    assert.strictEqual(loc.fee, null); assert.strictEqual(loc.deliveryType, 'manual_review'); assert.deepStrictEqual(allowedPayments(loc), ['mpesa']);
+  });
+});
+
+test('parcel destinations: 135 towns, courier only, M-Pesa in advance, KSh 300 courier fee', () => {
+  const parcel = records.filter(r => r.zone === 'parcel');
+  assert.strictEqual(parcel.length, 135);
+  parcel.forEach(r => { assert.strictEqual(r.deliveryType, 'parcel'); assert.strictEqual(resolveFee(r, settings), 300); assert.deepStrictEqual(allowedPayments(publicLocation(r, settings)), ['mpesa']); });
+  assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: 800 }), 800);
+  assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: null }), null);
+});
+
+test('Nairobi direct zones allow pay on delivery and M-Pesa', () => {
+  assert.deepStrictEqual(allowedPayments(locations.get(by('Kilimani').slug)), ['pod', 'mpesa']);
+});
+
+test('phone normalisation', () => {
+  assert.strictEqual(normalisePhone('0712 345 678'), '+254712345678');
+  assert.strictEqual(normalisePhone('+254 112 345 678'), '+254112345678');
+  assert.strictEqual(normalisePhone('12345'), null);
+});
+
+const base = (over = {}) => ({
+  items: [{ id: 1, color: 'Rose Gold', model: '36 mm', qty: 2 }],
+  customer: { name: 'Amina Wanjiru', phone: '0712345678', email: '' },
+  delivery: { locationId: 'kilimani', source: 'search', estate: 'Kilimani', street: 'Argwings Kodhek Rd' },
+  paymentMethod: 'pod', ...over
+});
+const ctx = { catalogue, locations, gpsMatch: null };
+
+test('order totals come from the catalogue and delivery config, not the client', () => {
+  const body = base({ items: [{ id: 1, color: 'Rose Gold', model: '36 mm', qty: 2, price: 1, unitPrice: 1 }], total: 1, deliveryFee: 0, expectedTotal: 9300 });
+  const { draft, errors } = buildOrder(body, ctx);
+  assert.ok(!errors, JSON.stringify(errors));
+  assert.strictEqual(draft.subtotal, 9000); assert.strictEqual(draft.delivery.fee, 300); assert.strictEqual(draft.total, 9300);
+  assert.strictEqual(draft.payment.status, 'pay_on_delivery'); assert.strictEqual(draft.customer.phone, '+254712345678');
+});
+
+test('stale expected total returns the real quote', () => {
+  const result = buildOrder(base({ expectedTotal: 9000 }), ctx);
+  assert.ok(result.priceChanged); assert.strictEqual(result.quote.total, 9300);
+});
+
+test('pay on delivery is refused for parcel and for unmatched locations', () => {
+  const parcel = buildOrder(base({ delivery: { locationId: 'mombasa', estate: 'Nyali', street: 'Links Rd' } }), ctx);
+  assert.ok(parcel.errors && parcel.errors.payment);
+  const manual = buildOrder(base({ delivery: { locationId: null, estate: 'Somewhere', street: 'Plot 4' } }), ctx);
+  assert.ok(manual.errors && manual.errors.payment);
+});
+
+test('parcel order is charged the KSh 300 courier fee and needs advance M-Pesa', () => {
+  const { draft } = buildOrder(base({ paymentMethod: 'mpesa', delivery: { locationId: 'mombasa', estate: 'Nyali', street: 'Links Rd' } }), ctx);
+  assert.strictEqual(draft.delivery.method, 'parcel'); assert.strictEqual(draft.delivery.feePending, false); assert.strictEqual(draft.delivery.fee, 300);
+  assert.strictEqual(draft.total, 9300); assert.strictEqual(draft.payment.status, 'pending');
+});
+
+test('unlisted address is accepted for manual confirmation without a fee', () => {
+  const { draft } = buildOrder(base({ paymentMethod: 'mpesa', delivery: { locationId: null, estate: 'Somewhere', street: 'Plot 4' } }), ctx);
+  assert.strictEqual(draft.delivery.method, 'manual_review'); assert.strictEqual(draft.delivery.source, 'manual'); assert.strictEqual(draft.delivery.feePending, true);
+});
+
+test('bad input is rejected', () => {
+  assert.ok(buildOrder(base({ customer: { name: 'A', phone: '123' } }), ctx).errors.phone);
+  assert.ok(buildOrder(base({ items: [] }), ctx).errors.items);
+  assert.ok(buildOrder(base({ items: [{ id: 12, color: 'Rose Gold', model: '36 mm', qty: 1 }] }), ctx).errors.items);   // unavailable product
+  assert.ok(buildOrder(base({ items: [{ id: 1, color: 'Green', model: '36 mm', qty: 1 }] }), ctx).errors.items);
+  assert.ok(buildOrder(base({ delivery: { locationId: 'nowhere', estate: 'x', street: 'y' } }), ctx).errors.location);
+});
+
+const verified = (name, lat, lng, extra = {}) => ({ ...by(name), latitude: lat, longitude: lng, coordinatesVerified: true, ...extra });
+test('GPS matching is off until enabled and uses verified coordinates only', () => {
+  assert.strictEqual(matchFromList(-1.29, 36.79, 20, [], settings).status, 'unavailable');
+  const on = { ...settings, gpsMatchingEnabled: true };
+  assert.strictEqual(matchFromList(-1.29, 36.79, 20, records, on).status, 'outside_coverage');            // nothing verified
+  const refs = [verified('Kilimani', -1.2900, 36.7850), verified('Lavington', -1.2830, 36.7700)];
+  assert.strictEqual(matchFromList(-1.2902, 36.7852, 20, refs, on).location.name, 'Kilimani');
+  assert.strictEqual(matchFromList(-1.2902, 36.7852, 5000, refs, on).status, 'inaccurate');
+  assert.strictEqual(matchFromList(-1.50, 37.20, 20, refs, on).status, 'outside_coverage');
+  assert.strictEqual(matchFromList(0, 0, 20, refs, on).status, 'invalid');
+  const close = [verified('Kilimani', -1.2900, 36.7850), verified('Lavington', -1.2905, 36.7855)];       // different fees, almost the same spot
+  assert.strictEqual(matchFromList(-1.2901, 36.7851, 20, close, on).status, 'ambiguous');
+});
+
+test('gps source is downgraded when the customer corrected the detected area', () => {
+  const on = { ...settings, gpsMatchingEnabled: true };
+  const refs = [verified('Kilimani', -1.2900, 36.7850)];
+  const gpsMatch = matchFromList(-1.2900, 36.7850, 20, refs, on);
+  const gps = { latitude: -1.29, longitude: 36.785, accuracy: 20 };
+  const same = buildOrder(base({ delivery: { locationId: 'kilimani', source: 'gps', gps, estate: 'Kilimani', street: 'x' } }), { ...ctx, gpsMatch });
+  assert.strictEqual(same.draft.delivery.source, 'gps'); assert.deepStrictEqual(same.draft.delivery.gps, { latitude: -1.29, longitude: 36.785, accuracy: 20 });
+  const corrected = buildOrder(base({ delivery: { locationId: 'lavington', source: 'gps', gps, estate: 'Lavington', street: 'x' } }), { ...ctx, gpsMatch });
+  assert.strictEqual(corrected.draft.delivery.source, 'search');
+});
