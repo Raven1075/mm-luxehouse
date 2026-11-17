@@ -1,5 +1,5 @@
 // Demonstration catalogue. Replace these with live stock when inventory integration begins.
-const products = [
+let products = [
   { id: 1, slug: 'classic-rose-gold', name: 'Classic Rose Gold', category: 'Watches', price: 4500, tag: 'BESTSELLER', available: true, isNew: false, image: 'https://images.unsplash.com/photo-1524592094714-0f0654e20314?auto=format&fit=crop&w=900&q=85', description: 'A refined everyday timepiece with a warm rose-gold finish and a quietly confident profile.', colors: ['Rose Gold', 'Silver'], models: ['36 mm', '40 mm'] },
   { id: 2, slug: 'minimal-steel-watch', name: 'Minimal Steel Watch', category: 'Watches', price: 3800, tag: 'TIMELESS PICK', available: true, isNew: false, image: 'https://images.unsplash.com/photo-1523170335258-f5ed11844a49?auto=format&fit=crop&w=900&q=85', description: 'Clean lines, polished steel and a versatile face designed to move easily from work to weekend.', colors: ['Silver', 'Black'], models: ['38 mm', '42 mm'] },
   { id: 3, slug: 'midnight-chronograph', name: 'Midnight Chronograph', category: 'Watches', price: 5200, tag: 'EDITOR’S PICK', available: true, isNew: true, image: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=900&q=85', description: 'A deep navy dial and precise chronograph details give this piece its considered, modern character.', colors: ['Midnight', 'Steel'], models: ['40 mm', '44 mm'] },
@@ -14,9 +14,45 @@ const products = [
   { id: 12, slug: 'rose-gold-mesh-watch', name: 'Rose Gold Mesh Watch', category: 'Watches', price: 6400, tag: 'LIMITED EDIT', available: false, isNew: false, image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85', description: 'A delicate mesh bracelet and warm metallic finish for a more elevated everyday statement.', colors: ['Rose Gold'], models: ['36 mm'] }
 ];
 
-const categories = ['All', 'Watches', 'Smartphones', 'Earbuds', 'Accessories'];
+let categories = ['All', 'Watches', 'Smartphones', 'Earbuds', 'Accessories'];
+function productImageUrl(value) {
+  if (typeof value !== 'string' || !value.startsWith('/uploads/products/')) return value;
+  const configuredApi = window.MM_CONFIG?.apiBase;
+  const localBackend = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? `${window.location.protocol}//${window.location.hostname}:3000`
+    : window.location.origin;
+  return new URL(value, configuredApi || localBackend).href;
+}
+function normaliseProducts() {
+  products.forEach(product => {
+    if (!Array.isArray(product.images) || !product.images.length) product.images = product.image ? [product.image] : [];
+    product.image = productImageUrl(product.image);
+    product.images = product.images.map(productImageUrl);
+    if (product.colorImages && typeof product.colorImages === 'object') {
+      product.colorImages = Object.fromEntries(Object.entries(product.colorImages).map(([color, image]) => [color, productImageUrl(image)]));
+    }
+    if (!Array.isArray(product.variants) || !product.variants.length) product.variants = (product.models && product.models.length ? product.models : ['Standard']).map(name => ({ name, price: product.price, regularPrice: product.price, salePrice: null }));
+    if (!product.colors || !product.colors.length) product.colors = ['Default'];
+    if (product.regularPrice === undefined) product.regularPrice = product.price;
+    if (product.salePrice === undefined) product.salePrice = null;
+  });
+}
+normaliseProducts();
 const formatMoney = value => `KSh ${Number(value).toLocaleString('en-KE')}`;
 const getProductById = id => products.find(product => product.id === Number(id));
 
+async function loadStorefrontCatalogue() {
+  try {
+    const response = await fetch('/api/catalogue', { cache: 'no-store' });
+    const catalogue = await response.json();
+    if (!response.ok || !Array.isArray(catalogue.products) || !Array.isArray(catalogue.categories)) return;
+    products.splice(0, products.length, ...catalogue.products);
+    categories.splice(0, categories.length, ...catalogue.categories);
+    normaliseProducts();
+    document.dispatchEvent(new CustomEvent('mm-luxe-catalogue-loaded'));
+  } catch { }
+}
+
 // Lets the Express backend price orders from this same catalogue (no effect in the browser).
 if (typeof module !== 'undefined' && module.exports) module.exports = { products, categories, formatMoney, getProductById };
+if (typeof window !== 'undefined') loadStorefrontCatalogue();

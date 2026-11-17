@@ -1,0 +1,49 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { normaliseEmail, hashPassword, verifyPassword, createSessionToken, hashSessionToken } = require('../services/adminAuth');
+const { catalogueFromProducts } = require('../services/catalogue');
+const { canTransition, cleanNote } = require('../services/orderWorkflow');
+const { quantities } = require('../services/inventory');
+
+test('administrator passwords are salted and verifiable', async () => {
+  const password = 'A strong administrator password';
+  const hash = await hashPassword(password);
+  assert.match(hash, /^scrypt\$/);
+  assert.strictEqual(await verifyPassword(password, hash), true);
+  assert.strictEqual(await verifyPassword('incorrect password', hash), false);
+  await assert.rejects(() => hashPassword('too-short'));
+});
+
+test('administrator session tokens are unpredictable opaque values', () => {
+  const token = createSessionToken();
+  assert.match(token, /^[A-Za-z0-9_-]{64}$/);
+  assert.notStrictEqual(hashSessionToken(token), token);
+  assert.strictEqual(hashSessionToken(token), hashSessionToken(token));
+});
+
+test('administrator email addresses are normalized and validated', () => {
+  assert.strictEqual(normaliseEmail(' Admin@MM-Luxe.test '), 'admin@mm-luxe.test');
+  assert.strictEqual(normaliseEmail('not-an-email'), null);
+});
+
+test('database catalogue rows retain the storefront order contract', () => {
+  const catalogue = catalogueFromProducts([{ legacyId: 42, slug: 'test-piece', name: 'Test Piece', categoryId: { name: 'Watches' }, price: 2500, tag: 'NEW', available: true, stockQuantity: 2, isNew: true, image: 'https://example.com/piece.jpg', description: 'A test product.', colors: ['Silver'], models: ['40 mm'] }]);
+  assert.strictEqual(catalogue.getProductById(42).name, 'Test Piece');
+  assert.strictEqual(catalogue.getProductById(42).category, 'Watches');
+  assert.strictEqual(catalogue.getProductById(42).available, true);
+});
+
+test('order workflow only permits forward operational transitions', () => {
+  assert.strictEqual(canTransition('new', 'confirmed'), true);
+  assert.strictEqual(canTransition('processing', 'dispatched'), true);
+  assert.strictEqual(canTransition('dispatched', 'delivered'), true);
+  assert.strictEqual(canTransition('delivered', 'processing'), false);
+  assert.strictEqual(canTransition('cancelled', 'confirmed'), false);
+  assert.strictEqual(cleanNote('  Delivery  \n  confirmed  '), 'Delivery confirmed');
+});
+
+test('inventory reservations aggregate product variants before decrementing stock', () => {
+  const totals = quantities([{ productId: 4, qty: 1 }, { productId: 4, qty: 2 }, { productId: 6, qty: 3 }]);
+  assert.strictEqual(totals.get(4), 3);
+  assert.strictEqual(totals.get(6), 3);
+});

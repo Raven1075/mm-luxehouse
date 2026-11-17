@@ -16,8 +16,19 @@ Opening `frontend/index.html` directly still browses the catalogue, but checkout
 - Nairobi direct delivery: pay on delivery or M-Pesa. Parcel/courier destinations are charged a flat KSh 300 (editable under Settings in the admin page) and must pay by M-Pesa in advance. Excluded areas (Gatundu, Mavoko, Ndenderu) and unlisted addresses: M-Pesa only, with the fee "to be confirmed".
 - Receipts print from the confirmation screen (`Print receipt`).
 
-## Admin: `/admin.html`
-Enter `ADMIN_TOKEN` to edit locations (zone, fee, pay-on-delivery, active, coordinates), the parcel fee (default KSh 300), GPS settings, and view recent orders.
+## Administrator bootstrap
+Administrator accounts use individual credentials and short-lived, revocable bearer sessions. There is no public registration. Before the separate admin application is deployed, create the first account once with `npm run bootstrap:admin` after setting `MONGODB_URI`, `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, and `BOOTSTRAP_ADMIN_PASSWORD` (12+ characters). The command never overwrites an existing account. Remove the bootstrap password from the environment immediately afterwards.
+
+The former shared `ADMIN_TOKEN` admin page is no longer a supported sign-in method. The protected admin API exposes `POST /api/admin/auth/login`, `POST /api/admin/auth/logout`, and `GET /api/admin/auth/me`; authenticated administrator management lives at `/api/admin/users`.
+
+## Catalogue migration
+Products and categories are now backed by MongoDB. Run `npm run migrate:catalogue` once with `MONGODB_URI` configured to import the approved static catalogue. The import only adds missing records; it does not overwrite database edits. Until that explicit import has completed, the existing static catalogue remains a storefront and checkout fallback.
+
+## Order management API
+Authenticated administrators can use `/api/admin/orders` to search and paginate orders, filter by order or payment status, update an order through `new`, `confirmed`, `processing`, `dispatched`, `delivered`, or `cancelled`, and add internal notes. Status updates and notes are recorded in the administrative audit log. Delivered and cancelled orders are terminal states.
+
+## Inventory and customers
+Set a product stock quantity through `/api/admin/inventory` to enable checkout-time stock reservation; a blank quantity leaves the product untracked. Every manual inventory adjustment requires a reason and has its own adjustment record and audit entry. New checkout orders create or update a customer profile automatically. Run `npm run backfill:customers` once to attach existing orders to customer profiles; it only links orders that are not already linked.
 
 ## GPS matching (off by default)
 Reference coordinates are empty on purpose. To turn matching on: add latitude/longitude for a location in the admin page, tick **Verified**, then enable **Match GPS to delivery areas** in Settings. Until then, "Use my location" still saves the customer's coordinates with the order but asks them to pick their area. Matching uses distance to verified points within a radius, never text similarity, and asks the customer to choose when two nearby areas have different fees.

@@ -4,6 +4,7 @@ const ZONES = ['cbd', 'gikomba', 'ngara', 'close', 'mid', 'far', 'extended', 'ex
 const TYPES = ['nairobi_direct', 'parcel', 'manual_review'];
 
 const schema = new mongoose.Schema({
+  shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', default: null, index: true },
   slug: { type: String, required: true, unique: true, trim: true },
   name: { type: String, required: true, trim: true },
   aliases: { type: [String], default: [] },

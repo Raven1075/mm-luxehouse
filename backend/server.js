@@ -4,7 +4,7 @@ dns.setServers(['8.8.8.8', '8.8.4.4']);
 const express = require('express');
 const path = require('path');
 const mongoose = require('mongoose');
-require('dotenv').config();
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const { seedDeliveryLocations } = require('./services/seed');
 
@@ -12,18 +12,41 @@ const app = express();
 const frontendDir = path.join(__dirname, '../frontend');
 const logoPath = path.join(frontendDir, 'assets/images/mm-luxe-house-logo.png');
 const indexPath = path.join(frontendDir, 'index.html');
+const allowedOrigins = (process.env.ADMIN_ORIGINS || '')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
 
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const isAllowed = !origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin) || allowedOrigins.includes('*');
+  if (isAllowed && origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Shop-Id');
+  }
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+});
 app.use(express.json({ limit: '50kb' }));
 app.use(express.urlencoded({ extended: true }));
 
-const requireDatabase = (req, res, next) => mongoose.connection.readyState === 1 ? next() : res.status(503).json({ error: 'database_unavailable', message: 'The ordering service is temporarily unavailable.' });
+const requireDatabase = (req, res, next) => mongoose.connection.readyState === 1 ? next() : res.status(503).json({ error: 'database_unavailable', message: 'The database is temporarily unavailable. Wait for the backend to reconnect, then retry.' });
 
 app.get('/favicon.ico', (req, res) => res.sendFile(logoPath));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'M&M Luxe House', database: mongoose.connection.readyState === 1 ? 'connected' : 'unavailable' }));
 app.use('/api/delivery', requireDatabase, require('./routes/delivery'));
 app.use('/api/orders', requireDatabase, require('./routes/orders'));
-app.use('/api/admin', requireDatabase, require('./routes/admin'));
+app.use('/api/catalogue', requireDatabase, require('./routes/catalogue'));
+app.use('/api/admin/auth', requireDatabase, require('./routes/auth'));
+app.use('/api/admin/users', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminUsers'));
+app.use('/api/admin/catalogue', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminCatalogue'));
+app.use('/api/admin/orders', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminOrders'));
+app.use('/api/admin/inventory', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminInventory'));
+app.use('/api/admin/customers', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminCustomers'));
+app.use('/api/admin', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ message: 'Not found.' }));
 app.use(express.static(frontendDir));
 app.get('/{*splat}', (req, res) => res.sendFile(indexPath));

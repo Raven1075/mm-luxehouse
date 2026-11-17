@@ -33,13 +33,22 @@ function buildOrder(body, ctx) {
     const product = catalogue.getProductById(item && item.id);
     const qty = Number(item && item.qty);
     if (!product || !product.available) { errors.items = 'An item in your bag is no longer available.'; return; }
-    const color = clean(item.color, 40) || product.colors[0];
-    const model = clean(item.model, 40) || product.models[0];
-    if (!product.colors.includes(color) || !product.models.includes(model) || !Number.isInteger(qty) || qty < 1 || qty > 20) {
+    const colors = Array.isArray(product.colors) && product.colors.length ? product.colors : ['Default'];
+    const variants = Array.isArray(product.variants) && product.variants.length ? product.variants
+      : (Array.isArray(product.models) && product.models.length ? product.models : ['Standard']).map(name => ({ name, price: product.price }));
+    const color = clean(item.color, 40) || colors[0];
+    const variantName = clean(item.variant, 80) || clean(item.model, 80) || variants[0].name;
+    const variant = variants.find(option => option.name === variantName);
+    if (!colors.includes(color) || !variant || !Number.isInteger(qty) || qty < 1 || qty > 20) {
       errors.items = `Check the options or quantity for ${product.name}.`; return;
     }
-    const key = `${product.id}|${color}|${model}`;
-    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, model, unitPrice: product.price, qty: 0 };
+    const regularPrice = Number(variant.regularPrice ?? variant.price ?? product.regularPrice ?? product.price);
+    const unitPrice = Number(variant.salePrice ?? (variant.price != null ? variant.price : (product.salePrice ?? regularPrice)));
+    if (!Number.isFinite(unitPrice) || !Number.isFinite(regularPrice) || unitPrice < 0 || unitPrice > regularPrice) {
+      errors.items = `The price for ${product.name} is invalid. Please contact the shop.`; return;
+    }
+    const key = `${product.id}|${color}|${variantName}`;
+    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, variant: variantName, unitPrice, qty: 0 };
     line.qty = Math.min(20, line.qty + qty);
     lines.set(key, line);
   });
@@ -53,8 +62,6 @@ function buildOrder(body, ctx) {
   const street = clean(d.street, 120);
   const landmark = clean(d.landmark, 120);
   const instructions = cleanMultiline(d.instructions, 300);
-  if (!estate) errors.estate = 'Enter your estate or neighbourhood.';
-  if (!street) errors.street = 'Enter your building or street.';
 
   const slug = clean(d.locationId, 80);
   const location = slug ? locations.get(slug) || null : null;

@@ -2,10 +2,12 @@ const express = require('express');
 const crypto = require('crypto');
 const Order = require('../models/Order');
 const DeliveryLocation = require('../models/DeliveryLocation');
-const catalogue = require('../../frontend/js/products.js');   // same catalogue the storefront uses
 const { loadSettings } = require('../services/settings');
 const { publicLocation, matchFromList } = require('../services/delivery');
 const { buildOrder } = require('../services/orderBuilder');
+const { loadStorefrontCatalogue } = require('../services/catalogue');
+const { findOrCreateCustomer, recordCustomerOrder } = require('../services/customers');
+const { reserveInventory, releaseInventory } = require('../services/inventory');
 
 const router = express.Router();
 
@@ -28,7 +30,7 @@ function newOrderNumber() {
 
 router.post('/', limiter, async (req, res, next) => {
   try {
-    const [rows, settings] = await Promise.all([DeliveryLocation.find({ active: true }).lean(), loadSettings()]);
+    const [rows, settings, catalogue] = await Promise.all([DeliveryLocation.find({ active: true }).lean(), loadSettings(), loadStorefrontCatalogue()]);
     const locations = new Map(rows.map(row => [row.slug, publicLocation(row, settings)]));
 
     const gps = req.body && req.body.delivery && req.body.delivery.gps;
@@ -40,16 +42,27 @@ router.post('/', limiter, async (req, res, next) => {
     if (result.errors) return res.status(400).json({ error: 'invalid_order', errors: result.errors });
     if (result.priceChanged) return res.status(409).json({ error: 'price_changed', message: 'Prices or the delivery fee changed. Please review your order total.', quote: result.quote });
 
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        const order = await Order.create({ ...result.draft, orderNumber: newOrderNumber() });
-        const { _id, __v, ...plain } = order.toObject();
-        return res.status(201).json({ order: plain });
-      } catch (error) {
-        if (error.code !== 11000) throw error;      // retry only on an order number collision
+    const customer = await findOrCreateCustomer(result.draft.customer);
+    const reserved = await reserveInventory(result.draft.items);
+    if (reserved === false) return res.status(409).json({ error: 'out_of_stock', message: 'One or more items just sold out. Please review your bag.' });
+    let orderCreated = false;
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const order = await Order.create({ ...result.draft, customerId: customer._id, orderNumber: newOrderNumber() });
+          orderCreated = true;
+          await recordCustomerOrder(customer._id, order.total);
+          const { _id, __v, ...plain } = order.toObject();
+          return res.status(201).json({ order: plain });
+        } catch (error) {
+          if (error.code !== 11000) throw error;
+        }
       }
+      throw new Error('Could not allocate an order number');
+    } catch (error) {
+      if (!orderCreated) await releaseInventory(reserved);
+      throw error;
     }
-    throw new Error('Could not allocate an order number');
   } catch (error) { next(error); }
 });
 

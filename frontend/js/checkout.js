@@ -22,7 +22,8 @@
   function renderSummary() {
     $('#summaryItems').innerHTML = cart.map(item => {
       const product = getProductById(item.id);
-      return `<div class="summary-row"><img src="${esc(product.image)}" alt=""><div><h4>${esc(product.name)}</h4><p>${esc(item.color)} · ${esc(item.model)}</p><p>${item.qty} × ${formatMoney(product.price)}</p></div><strong>${formatMoney(product.price * item.qty)}</strong></div>`;
+      const unitPrice = productPrice(product, item.variant);
+      return `<div class="summary-row"><img src="${esc(product.image)}" alt=""><div><h4>${esc(product.name)}</h4><p>${esc(item.color)} · ${esc(item.variant)}</p><p>${item.qty} × ${formatMoney(unitPrice)}</p></div><strong>${formatMoney(unitPrice * item.qty)}</strong></div>`;
     }).join('');
     $('#sumSubtotal').textContent = formatMoney(subtotal());
     $('#sumDelivery').textContent = !state.location ? 'Choose a location' : state.location.fee === 0 ? 'Free' : feePending() ? 'To be confirmed' : formatMoney(state.location.fee);
@@ -39,7 +40,7 @@
     const note = state.source === 'gps' ? 'Detected from your location. Not right? Choose another area.'
       : loc.deliveryType === 'parcel' ? 'Delivered by courier outside Nairobi.'
       : loc.deliveryType === 'manual_review' ? 'Outside our Nairobi delivery zones. We’ll confirm delivery with you.' : '';
-    selectedBox.innerHTML = `<div><strong>${esc(loc.name)}</strong><span>${esc(ZONE_LABELS[loc.zone] || '')} · ${esc(feeText(loc))}</span>${note ? `<small>${esc(note)}</small>` : ''}</div><button type="button" class="text-button" data-clear-location>Change</button>`;
+    selectedBox.innerHTML = `<div><strong>${esc(loc.name)}</strong><span>${esc(feeText(loc))}</span>${note ? `<small>${esc(note)}</small>` : ''}</div><button type="button" class="text-button" data-clear-location>Change</button>`;
   }
 
   /* ---------- Payment options follow the delivery method ---------- */
@@ -63,6 +64,36 @@
 
   const renderAll = () => { renderSelected(); renderPayments(); renderSummary(); };
 
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    const rad = d => d * Math.PI / 180;
+    const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function matchFallbackGps({ latitude, longitude, accuracy }) {
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return { status: 'invalid' };
+    if (Number.isFinite(accuracy) && accuracy > GPS_MAX_ACCURACY_M) return { status: 'inaccurate', accuracy };
+
+    const fallbackLocations = (window.DELIVERY_FALLBACK || [])
+      .map(location => {
+        const coords = (window.DELIVERY_FALLBACK_GPS || {})[location.slug];
+        if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return null;
+        const km = haversineKm(latitude, longitude, coords.latitude, coords.longitude);
+        if (km > (coords.radiusKm || 3)) return null;
+        return { ...location, distanceKm: +km.toFixed(2), latitude: coords.latitude, longitude: coords.longitude, radiusKm: coords.radiusKm || 3 };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+
+    if (!fallbackLocations.length) return { status: 'outside_coverage' };
+    const best = fallbackLocations[0];
+    const rivals = fallbackLocations.slice(1).filter(candidate => candidate.distanceKm - best.distanceKm < 0.75 && (candidate.fee !== best.fee || candidate.deliveryType !== best.deliveryType));
+    if (rivals.length) {
+      return { status: 'ambiguous', candidates: [best, ...rivals].slice(0, 4).map(candidate => ({ ...candidate, distanceKm: +candidate.distanceKm.toFixed(2) })) };
+    }
+    return { status: 'matched', location: best, distanceKm: +best.distanceKm.toFixed(2) };
+  }
+
   /* ---------- Location search (names and aliases, no fuzzy matching) ---------- */
   function findMatches(query) {
     const q = normaliseText(query);
@@ -80,7 +111,7 @@
     if (normaliseText(query).length < 2) { closeList(); return; }
     state.matches = findMatches(query); state.active = -1;
     list.innerHTML = state.matches.length
-      ? state.matches.map((loc, i) => `<li role="option" id="loc-${i}" data-index="${i}"><strong>${esc(loc.name)}</strong><small>${esc(ZONE_LABELS[loc.zone] || '')} · ${esc(feeText(loc))}</small></li>`).join('')
+      ? state.matches.map((loc, i) => `<li role="option" id="loc-${i}" data-index="${i}"><strong>${esc(loc.name)}</strong><small>${esc(feeText(loc))}</small></li>`).join('')
       : `<li class="location-empty">No area called “${esc(query)}” in our list. Enter your address below and we’ll confirm the delivery fee with you.</li>`;
     list.hidden = false; search.setAttribute('aria-expanded', 'true');
   }
@@ -128,9 +159,15 @@
       state.gps = { latitude, longitude, accuracy: Math.round(accuracy) };
       try {
         const response = await fetch('/api/delivery/match-gps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state.gps) });
-        if (!response.ok) throw new Error('match failed');
-        handleMatch(await response.json());
-      } catch { setStatus('We couldn’t check your location just now. Search for your area instead.', 'warn'); }
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.status === 'unavailable') {
+          handleMatch(matchFallbackGps(state.gps));
+          return;
+        }
+        handleMatch(result || { status: 'outside_coverage' });
+      } catch {
+        handleMatch(matchFallbackGps(state.gps));
+      }
     }, error => {
       locateButton.disabled = false;
       setStatus(error.code === 1 ? 'Location access is blocked. Allow it in your browser, or search for your area instead.'
@@ -188,8 +225,6 @@
     if (f.name.value.trim().length < 2) errors.name = 'Enter your full name.';
     if (!normalisePhone(f.phone.value)) errors.phone = 'Enter a valid Kenyan phone number, for example 0712 345 678.';
     if (f.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.value.trim())) errors.email = 'Enter a valid email address or leave it blank.';
-    if (!f.estate.value.trim()) errors.estate = 'Enter your estate or neighbourhood.';
-    if (!f.street.value.trim()) errors.street = 'Enter your building or street.';
     if (!allowedPayments().includes(state.payment)) errors.payment = 'Choose a payment method.';
     return errors;
   }
@@ -214,7 +249,7 @@
       const response = await fetch('/api/orders', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: cart.map(({ id, color, model, qty }) => ({ id, color, model, qty })),
+          items: cart.map(({ id, color, variant, qty }) => ({ id, color, variant, qty })),
           customer: { name: f.name.value, phone: f.phone.value, email: f.email.value },
           delivery: { locationId: state.location ? state.location.slug : null, source: state.source, estate: f.estate.value, street: f.street.value, landmark: f.landmark.value, instructions: f.instructions.value, gps: state.gps },
           paymentMethod: state.payment,
@@ -259,7 +294,7 @@
     return `<header class="receipt-head"><img src="assets/images/mm-luxe-house-logo.png" alt="M&M Luxe House"><div><h1>M&amp;M Luxe House</h1><p>Timeless style. Modern technology.</p><p>Calls &amp; WhatsApp +254 790 056 640</p></div></header>`
       + `<div class="receipt-meta"><div><span>Receipt no.</span><strong>${esc(order.orderNumber)}</strong></div><div><span>Date</span><strong>${esc(when)}</strong></div></div>`
       + `<div class="receipt-cols"><div><span>Customer</span><strong>${esc(order.customer.name)}</strong><p>${esc(order.customer.phone)}</p></div><div><span>Delivery to</span><strong>${esc(d.locationName || 'Location to be confirmed')}</strong><p>${esc(address)}</p>${d.instructions ? `<p>${esc(d.instructions)}</p>` : ''}</div></div>`
-      + `<table class="receipt-table"><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${order.items.map(i => `<tr><td>${esc(i.name)}<small>${esc(i.color)} · ${esc(i.model)}</small></td><td>${i.qty}</td><td>${formatMoney(i.unitPrice)}</td><td>${formatMoney(i.lineTotal)}</td></tr>`).join('')}</tbody></table>`
+      + `<table class="receipt-table"><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${order.items.map(i => `<tr><td>${esc(i.name)}<small>${esc(i.color)} · ${esc(i.variant || i.model || 'Standard')}</small></td><td>${i.qty}</td><td>${formatMoney(i.unitPrice)}</td><td>${formatMoney(i.lineTotal)}</td></tr>`).join('')}</tbody></table>`
       + `<div class="receipt-totals"><div><span>Subtotal</span><span>${formatMoney(order.subtotal)}</span></div><div><span>Delivery fee</span><span>${d.feePending ? 'To be confirmed' : d.fee === 0 ? 'Free' : formatMoney(d.fee)}</span></div><div class="grand"><span>Grand total</span><span>${formatMoney(order.total)}${d.feePending ? ' + delivery' : ''}</span></div></div>`
       + `<div class="receipt-meta"><div><span>Payment method</span><strong>${esc(PAYMENT_LABELS[order.payment.method])}</strong></div><div><span>Payment status</span><strong>${esc(STATUS_LABELS[order.payment.status] || order.payment.status)}</strong></div></div>`
       + `<p class="receipt-foot">Thank you for shopping with M&amp;M Luxe House.</p>`;

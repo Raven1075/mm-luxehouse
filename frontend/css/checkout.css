@@ -143,3 +143,20 @@
   .selected-location{flex-direction:column;gap:10px}
   .checkout-block h2{font-size:22px}
 }
+
+/* Align checkout with the storefront's tighter page gutters. */
+.page-heading.compact,.checkout-section,.admin-wrap{padding-left:clamp(20px,5vw,82px);padding-right:clamp(20px,5vw,82px)}
+@media(max-width:700px){.page-heading.compact,.checkout-section,.admin-wrap{padding-left:18px;padding-right:18px}}
+
+
+/* Checkout uses teal for focus and progress cues while keeping blue and rose as primary brand colours. */
+.checkout-block h2{position:relative;padding-left:13px}
+.checkout-block h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:3px;border-radius:3px;background:var(--teal)}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--teal);box-shadow:0 0 0 3px color-mix(in srgb,var(--teal) 12%,transparent)}
+.location-list{border-color:var(--teal)}
+.location-list li[aria-selected=true],.location-list li[role=option]:hover{background:var(--teal-soft)}
+.location-list strong{color:var(--navy)}
+.payment-option.selected{border-color:var(--teal);box-shadow:inset 3px 0 var(--teal)}
+.payment-option input{accent-color:var(--teal)}
+.checkout-summary{border-radius:12px;border:1px solid var(--line);box-shadow:0 12px 34px rgba(16,43,98,.07)}
+.selected-location{border-left-color:var(--teal)}

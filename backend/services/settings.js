@@ -1,8 +1,8 @@
 const Setting = require('../models/Setting');
 const { DEFAULT_SETTINGS } = require('./delivery');
 
-async function loadSettings() {
-  const rows = await Setting.find({}).lean();
+async function loadSettings(filter = {}) {
+  const rows = await Setting.find(filter).lean();
   return rows.reduce((all, row) => ({ ...all, [row.key]: row.value }), { ...DEFAULT_SETTINGS });
 }
 

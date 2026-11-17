@@ -1,11 +1,25 @@
 const mongoose = require('mongoose');
 
 const itemSchema = new mongoose.Schema({
-  productId: Number, name: String, category: String, color: String, model: String,
+  productId: Number, name: String, category: String, color: String, variant: String, model: String,
   unitPrice: Number, qty: Number, lineTotal: Number
 }, { _id: false });
 
+const noteSchema = new mongoose.Schema({
+  body: { type: String, required: true, maxlength: 500 },
+  authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser', required: true },
+  authorName: { type: String, required: true, maxlength: 100 }
+}, { timestamps: true });
+
+const statusHistorySchema = new mongoose.Schema({
+  from: { type: String, default: null },
+  to: { type: String, required: true },
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser', required: true }
+}, { timestamps: true });
+
 const schema = new mongoose.Schema({
+  shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', default: null, index: true },
+  customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null, index: true },
   orderNumber: { type: String, required: true, unique: true },
   customer: { name: String, phone: String, email: String },
   items: [itemSchema],
@@ -27,7 +41,9 @@ const schema = new mongoose.Schema({
     method: { type: String, enum: ['pod', 'mpesa'] },
     status: { type: String, enum: ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid'] }
   },
-  status: { type: String, default: 'new' }
+  status: { type: String, enum: ['new', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'], default: 'new' },
+  notes: { type: [noteSchema], default: [] },
+  statusHistory: { type: [statusHistorySchema], default: [] }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Order', schema);
