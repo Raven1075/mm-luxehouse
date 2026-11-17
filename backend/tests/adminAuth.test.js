@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { normaliseEmail, hashPassword, verifyPassword, createSessionToken, hashSessionToken } = require('../services/adminAuth');
-const { catalogueFromProducts } = require('../services/catalogue');
+const { catalogueFromProducts, publicProduct } = require('../services/catalogue');
 const { canTransition, cleanNote } = require('../services/orderWorkflow');
 const { quantities } = require('../services/inventory');
 
@@ -31,6 +31,23 @@ test('database catalogue rows retain the storefront order contract', () => {
   assert.strictEqual(catalogue.getProductById(42).name, 'Test Piece');
   assert.strictEqual(catalogue.getProductById(42).category, 'Watches');
   assert.strictEqual(catalogue.getProductById(42).available, true);
+});
+
+test('catalogue key features accept newline-delimited strings from older admin saves', () => {
+  const product = publicProduct({
+    legacyId: 18,
+    slug: 'test-piece',
+    name: 'Test Piece',
+    categoryId: { name: 'Watches' },
+    price: 2500,
+    tag: 'NEW',
+    available: true,
+    stockQuantity: 2,
+    image: 'https://example.com/piece.jpg',
+    description: 'A test product.',
+    keyFeatures: 'Water resistant\nScratch resistant\n\n'
+  });
+  assert.deepStrictEqual(product.keyFeatures, ['Water resistant', 'Scratch resistant']);
 });
 
 test('order workflow only permits forward operational transitions', () => {

@@ -6,7 +6,7 @@ const path = require('node:path');
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { requirePermission, dataScope } = require('../middleware/adminAuth');
-const { publicProduct } = require('../services/catalogue');
+const { normaliseKeyFeatures, publicProduct } = require('../services/catalogue');
 const { slugify } = require('../services/catalogueMigration');
 const { audit } = require('../services/audit');
 
@@ -85,7 +85,7 @@ function productData(body) {
     image: images[0] || '',
     images,
     description: body.description === undefined || body.description === '' ? '' : descriptionText(body.description, 2000),
-    keyFeatures: Array.isArray(body.keyFeatures) ? body.keyFeatures.map(item => typeof item === 'string' ? item.trim().slice(0, 240) : '').filter(Boolean).slice(0, 30) : [],
+    keyFeatures: normaliseKeyFeatures(body.keyFeatures),
     colors,
     colorImages,
     variants,

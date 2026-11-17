@@ -2,6 +2,18 @@ const Product = require('../models/Product');
 const Category = require('../models/Category');
 const fallbackCatalogue = require('../../frontend/js/products.js');
 
+function normaliseKeyFeatures(value) {
+  const entries = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(/\r?\n/)
+      : [];
+  return entries
+    .map(item => String(item).replace(/^[•▪◦*-]\s*/, '').trim())
+    .filter(Boolean)
+    .slice(0, 30);
+}
+
 function publicProduct(product, categoryNames) {
   const categoryId = product.categoryId && product.categoryId._id ? String(product.categoryId._id) : String(product.categoryId || '');
   const category = (categoryNames && categoryNames.get(categoryId)) || (product.categoryId && product.categoryId.name) || product.category || '';
@@ -29,7 +41,7 @@ function publicProduct(product, categoryNames) {
     image: images[0] || product.image,
     images,
     description: product.description,
-    keyFeatures: Array.isArray(product.keyFeatures) ? product.keyFeatures : [],
+    keyFeatures: normaliseKeyFeatures(product.keyFeatures),
     colors: Array.isArray(product.colors) && product.colors.length ? product.colors : ['Default'],
     colorImages,
     variants: pricedVariants,
@@ -71,4 +83,4 @@ async function publicStorefrontCatalogue() {
   return { categories: ['All', ...categories], products: catalogue.products };
 }
 
-module.exports = { publicProduct, catalogueFromProducts, loadStorefrontCatalogue, publicStorefrontCatalogue, Category };
+module.exports = { normaliseKeyFeatures, publicProduct, catalogueFromProducts, loadStorefrontCatalogue, publicStorefrontCatalogue, Category };

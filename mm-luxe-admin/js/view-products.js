@@ -123,10 +123,12 @@
     const brand = h('input', { type: 'text', value: product.brand || '', maxlength: '80', placeholder: 'e.g. Casio' });
     const productType = h('input', { type: 'text', value: product.productType || product.watchType || '', maxlength: '60', placeholder: 'e.g. Analog, Eau de parfum, Handbag' });
     const gender = h('input', { type: 'text', value: product.gender || '', maxlength: '40', placeholder: 'Optional, e.g. Men, Women, Unisex' });
-    const description = h('textarea', { maxlength: '2000', rows: '5', placeholder: 'Write a short product introduction. Leave a blank line before key features, then add each feature on a new line starting with • (or -).\n\nExample:\nA refined everyday timepiece with a warm rose-gold finish.\n\nKey features\n• Stainless steel case\n• Water resistant\n• Adjustable bracelet', 'aria-label': 'Product description' }, product.description);
+    const description = h('textarea', { maxlength: '2000', rows: '5', placeholder: 'Write the product description in paragraphs.', 'aria-label': 'Product description' }, product.description);
     description.style.whiteSpace = 'pre-wrap';
     description.style.minHeight = '180px';
     description.style.lineHeight = '1.6';
+    const keyFeatures = h('textarea', { maxlength: '4000', rows: '5', placeholder: 'One feature per line. Example: Functional chronograph — Multi-function dial', 'aria-label': 'Key features' }, (product.keyFeatures || []).join('\n'));
+    keyFeatures.style.minHeight = '150px';
     const colorValues = [...(product.colors || [])];
     const colorSelections = new Map();
     const colorEditor = h('div', { class: 'color-editor' });
@@ -200,7 +202,7 @@
       if (salePrice.value !== '' && (!Number.isFinite(Number(salePrice.value)) || Number(salePrice.value) < 0 || Number(salePrice.value) >= Number(price.value))) { error.textContent = 'Sale price must be lower than the regular price.'; error.hidden = false; salePrice.focus(); return; }
       if (!images.length) { error.textContent = 'Add at least one product image.'; error.hidden = false; return; }
       if (variants.some(item => !item.name.trim())) { error.textContent = 'Give each product option a name or remove the empty option.'; error.hidden = false; return; }
-      const body = { name: name.value, categoryId: category.value, price: price.value === '' ? NaN : Number(price.value), salePrice: salePrice.value === '' ? null : Number(salePrice.value), tag: tag.value, description: description.value, colors: colorValues, colorImages: Object.fromEntries([...colorSelections].filter(([, item]) => item && images.includes(item)).map(([color, item]) => [color, images.indexOf(item)])), variants: variants.map(item => ({ name: item.name.trim(), price: item.price === '' ? null : Number(item.price), salePrice: item.salePrice === '' ? null : Number(item.salePrice) })), brand: brand.value.trim(), productType: productType.value.trim(), gender: gender.value.trim(), available: available.checked, isNew: isNewFlag.checked };
+      const body = { name: name.value, categoryId: category.value, price: price.value === '' ? NaN : Number(price.value), salePrice: salePrice.value === '' ? null : Number(salePrice.value), tag: tag.value, description: description.value, keyFeatures: keyFeatures.value.split(/\r?\n/).map(item => item.replace(/^[•▪◦*-]\s*/, '').trim()).filter(Boolean), colors: colorValues, colorImages: Object.fromEntries([...colorSelections].filter(([, item]) => item && images.includes(item)).map(([color, item]) => [color, images.indexOf(item)])), variants: variants.map(item => ({ name: item.name.trim(), price: item.price === '' ? null : Number(item.price), salePrice: item.salePrice === '' ? null : Number(item.salePrice) })), brand: brand.value.trim(), productType: productType.value.trim(), gender: gender.value.trim(), available: available.checked, isNew: isNewFlag.checked };
       save.disabled = true;
       try {
         const imageUrls = [];
@@ -228,7 +230,8 @@
         ui.field({ label: 'Brand', control: brand, hint: 'Used for storefront brand filters.' }),
         ui.field({ label: 'Type', control: productType, hint: 'Optional. Use a type that fits the item, such as Analog or Eau de parfum.' }),
         ui.field({ label: 'Gender / audience', control: gender }),
-        h('div', { class: 'full' }, ui.field({ label: 'Description', control: description, hint: 'Use normal paragraphs for the introduction. Put key features on separate lines with a • or - bullet; blank lines keep sections distinct. This formatting is shown on the storefront.' })),
+        h('div', { class: 'full' }, ui.field({ label: 'Key features', control: keyFeatures, hint: 'Enter one feature per line. These appear as a bullet list above the product description.' })),
+        h('div', { class: 'full' }, ui.field({ label: 'Product description', control: description, hint: 'Use paragraphs for the product story and any longer detail.' })),
         h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Colours and colour photos'), colorControls, h('span', { class: 'hint' }, 'Add each colour, then choose its photo from the product images above. Customers see that watch photo when they select the colour.'), colorEditor),
         h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Product options'), h('span', { class: 'hint' }, 'For example: Single watch, Couple set, or Gift box. Prices can be set per option.'), variantRows, addVariant),
         ui.field({ label: 'Label (optional)', control: tag, hint: 'A small badge on the product card.' }),
