@@ -1,5 +1,5 @@
 # M&M Luxe House — storefront
-malcom
+malcomm
 ## Run it
 1. Install Node.js 18+ and MongoDB (local, or an Atlas URI).
 2. `npm install`
