@@ -50,6 +50,10 @@
 .payment-note:empty{display:none}
 .form-error{color:var(--rose);font-size:11px;line-height:1.7;margin:0 0 16px}
 .place-order{width:100%;padding:17px 20px}
+.place-order.is-processing{opacity:.9;cursor:wait}
+.order-spinner{display:inline-block;width:16px;height:16px;margin-right:10px;vertical-align:-3px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:order-spin .7s linear infinite}
+@keyframes order-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.order-spinner{animation-duration:1.8s}}
 /* Order summary */
 .checkout-summary{background:var(--soft);padding:28px;position:sticky;top:112px}
 .checkout-summary summary{display:flex;justify-content:space-between;align-items:baseline;gap:12px;list-style:none;cursor:pointer;font-family:var(--serif);font-size:22px;color:var(--navy);padding-bottom:16px;border-bottom:1px solid var(--line)}

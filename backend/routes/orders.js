@@ -8,6 +8,7 @@ const { buildOrder } = require('../services/orderBuilder');
 const { loadStorefrontCatalogue } = require('../services/catalogue');
 const { findOrCreateCustomer, recordCustomerOrder } = require('../services/customers');
 const { reserveInventory, releaseInventory } = require('../services/inventory');
+const { invalidateStorefrontCatalogue } = require('../services/cache');
 
 const router = express.Router();
 
@@ -51,6 +52,7 @@ router.post('/', limiter, async (req, res, next) => {
         try {
           const order = await Order.create({ ...result.draft, customerId: customer._id, orderNumber: newOrderNumber() });
           orderCreated = true;
+          await invalidateStorefrontCatalogue();
           await recordCustomerOrder(customer._id, order.total);
           const { _id, __v, ...plain } = order.toObject();
           return res.status(201).json({ order: plain });

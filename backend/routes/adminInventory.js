@@ -3,8 +3,15 @@ const Product = require('../models/Product');
 const InventoryAdjustment = require('../models/InventoryAdjustment');
 const { requirePermission, dataScope } = require('../middleware/adminAuth');
 const { audit } = require('../services/audit');
+const { invalidateStorefrontCatalogue } = require('../services/cache');
 
 const router = express.Router();
+
+router.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  res.on('finish', () => { if (res.statusCode >= 200 && res.statusCode < 300) void invalidateStorefrontCatalogue(); });
+  next();
+});
 
 function scope(req) {
   return dataScope(req);

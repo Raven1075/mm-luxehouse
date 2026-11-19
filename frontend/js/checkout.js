@@ -244,7 +244,7 @@
     const errors = validate();
     if (Object.keys(errors).length) { applyErrors(errors); return; }
     const f = form.elements;
-    state.submitting = true; placeButton.disabled = true; placeButton.firstChild.textContent = 'Placing order… ';
+    state.submitting = true; placeButton.disabled = true; placeButton.setAttribute('aria-busy', 'true'); placeButton.classList.add('is-processing'); placeButton.innerHTML = '<span class="order-spinner" aria-hidden="true"></span> Processing order…'; formError.hidden = true;
     try {
       const response = await fetch('/api/orders', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -262,7 +262,7 @@
       else if (response.status === 409 && data.error === 'price_changed') { await loadLocations(); showFormError(`${data.message} The new total is ${formatMoney(data.quote.total)}${data.quote.feePending ? ' plus delivery' : ''}.`); }
       else showFormError(data.message || 'We couldn’t place your order. Please try again.');
     } catch { showFormError('We couldn’t reach the server. Check your connection and try again.'); }
-    finally { state.submitting = false; placeButton.disabled = state.loadFailed || state.offline; placeButton.firstChild.textContent = 'Place order '; }
+    finally { state.submitting = false; placeButton.removeAttribute('aria-busy'); placeButton.classList.remove('is-processing'); placeButton.disabled = state.loadFailed || state.offline; placeButton.innerHTML = 'Place order <span>↗</span>'; }
   });
 
   /* ---------- Confirmation and receipt ---------- */

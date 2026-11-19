@@ -55,6 +55,26 @@ const base = (over = {}) => ({
 });
 const ctx = { catalogue, locations, gpsMatch: null };
 
+test('sale price is the server-side transaction price and discount is derived', () => {
+  const { catalogueFromProducts } = require('../services/catalogue');
+  const discounted = catalogueFromProducts([{ legacyId: 99, slug: 'offer', name: 'Offer', category: 'Perfumes', price: 5000, salePrice: 3500, available: true, image: 'https://example.com/offer.jpg' }]);
+  const product = discounted.getProductById(99);
+  assert.strictEqual(product.regularPrice, 5000);
+  assert.strictEqual(product.salePrice, 3500);
+  assert.strictEqual(product.discountPercentage, 30);
+  const result = buildOrder(base({ items: [{ id: 99, color: 'Default', qty: 1 }], expectedTotal: 3800 }), { ...ctx, catalogue: discounted });
+  assert.strictEqual(result.draft.subtotal, 3500);
+  assert.strictEqual(result.draft.total, 3800);
+});
+
+test('an equal sale price is not presented as a discount', () => {
+  const { catalogueFromProducts } = require('../services/catalogue');
+  const product = catalogueFromProducts([{ legacyId: 98, slug: 'standard-price', name: 'Standard price', category: 'Perfumes', price: 2000, salePrice: 2000, available: true, image: 'https://example.com/price.jpg' }]).getProductById(98);
+  assert.strictEqual(product.hasDiscount, false);
+  assert.strictEqual(product.discountPercentage, 0);
+  assert.strictEqual(product.salePrice, 2000);
+});
+
 test('order totals come from the catalogue and delivery config, not the client', () => {
   const body = base({ items: [{ id: 1, color: 'Rose Gold', model: '36 mm', qty: 2, price: 1, unitPrice: 1 }], total: 1, deliveryFee: 0, expectedTotal: 9300 });
   const { draft, errors } = buildOrder(body, ctx);
@@ -117,4 +137,10 @@ test('gps source is downgraded when the customer corrected the detected area', (
   assert.strictEqual(same.draft.delivery.source, 'gps'); assert.deepStrictEqual(same.draft.delivery.gps, { latitude: -1.29, longitude: 36.785, accuracy: 20 });
   const corrected = buildOrder(base({ delivery: { locationId: 'lavington', source: 'gps', gps, estate: 'Lavington', street: 'x' } }), { ...ctx, gpsMatch });
   assert.strictEqual(corrected.draft.delivery.source, 'search');
+});
+
+test('product collection classification uses category and product metadata', () => {
+  assert.strictEqual(catalogue.productCollectionType({ category: 'Watches', gender: 'Men' }), 'timepieces');
+  assert.strictEqual(catalogue.productCollectionType({ category: 'Beauty', productType: 'Eau de Parfum' }), 'scents');
+  assert.strictEqual(catalogue.productCollectionType({ category: 'Accessories', productType: 'Leather wallet' }), '');
 });

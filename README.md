@@ -1,9 +1,9 @@
 # M&M Luxe House — storefront
-
+malcomm
 ## Run it
 1. Install Node.js 18+ and MongoDB (local, or an Atlas URI).
 2. `npm install`
-3. Copy `.env.example` to `.env`. Set `MONGODB_URI` and, to use the admin page, `ADMIN_TOKEN` (12+ random characters).
+3. Copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI`. Configure the bootstrap administrator values before running the one-time administrator bootstrap command.
 4. `npm start`, then open `http://localhost:3000`.
 
 On first start the server seeds the approved delivery list into MongoDB (`npm run seed` does the same on demand). Seeding only adds missing locations and never overwrites admin edits.
@@ -40,3 +40,12 @@ Reference coordinates are empty on purpose. To turn matching on: add latitude/lo
 - M-Pesa (Daraja): orders are saved with payment status "awaiting M-Pesa payment" and the confirmation tells the customer you will send payment details. No STK push or callback exists yet. Keep Daraja credentials in `.env` only.
 - If the server can't be reached, area search falls back to `frontend/js/delivery-fallback.js` (display only; orders are disabled). Regenerate it with `npm run build:fallback` after editing the seed list.
 - Catalogue items and prices in `frontend/js/products.js` are placeholders.
+
+## Performance and mobile delivery
+- Existing product uploads and storefront logos/hero art have optimized WebP siblings; Express serves WebP when supported and retains the original JPEG/PNG fallback.
+- New admin product uploads are resized to a maximum 1440px edge and converted to WebP in the browser when the result is smaller. Original selected files remain unchanged locally.
+- Express serves versioned product uploads with long-lived immutable caching, images with one-day caching, CSS/JavaScript with one-hour caching plus stale-while-revalidate, and HTML with revalidation. CSS/JS Brotli sidecars are served automatically when present.
+- The homepage requests a compact catalogue payload (two preview images per product and no product descriptions/videos); product detail, shop, and checkout pages continue to request the complete data.
+- The public catalogue uses Redis when configured and an in-process TTL cache otherwise. Successful product, category, brand, and inventory changes—including checkout stock reservations—invalidate both catalogue caches.
+- For a multi-instance deployment, configure Redis so catalogue cache invalidation is shared across server instances. Enable platform-level Brotli/gzip for API JSON and HTML responses where supported.
+- The decorative live watch updates once per second instead of continuously repainting at animation-frame frequency.

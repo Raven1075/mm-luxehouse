@@ -43,7 +43,7 @@
     } },
       ui.field({ label: 'Email', control: email }), ui.field({ label: 'Password', control: password }), error, h('div', { class: 'mt' }, submit));
     app.replaceChildren(h('main', { class: 'login' }, h('div', { class: 'login-card' },
-      h('img', { src: 'assets/logo.png', alt: 'M&M Luxe House' }),
+      h('img', { src: 'assets/logo.webp', alt: 'M&M Luxe House' }),
       h('h1', null, 'Luxe ', h('em', null, 'Admin')),
       h('p', { class: 'lede' }, 'Sign in to manage your shop.'),
       form,
@@ -61,6 +61,7 @@
       { path: '/orders', text: 'Orders', icon: 'bag', permission: 'orders:read' },
       { path: '/reports', text: 'Reports', icon: 'trend', permission: 'reports:read' },
       { path: '/products', text: 'Products', icon: 'box', permission: 'products:read' },
+      { path: '/brands', text: 'Brands', icon: 'layers', permission: 'products:read' },
       { path: '/categories', text: 'Categories', icon: 'layers', permission: 'products:read' },
       { path: '/inventory', text: 'Inventory', icon: 'stock', permission: 'inventory:read' },
       { path: '/customers', text: 'Customers', icon: 'user', permission: 'customers:read' }
@@ -84,7 +85,7 @@
     const backdrop = h('div', { class: 'backdrop', hidden: true, onclick: () => closeMenu() });
     const closeMenu = () => { sidebar.classList.remove('open'); backdrop.hidden = true; };
     const links = [];
-    sidebar.appendChild(h('div', { class: 'side-brand' }, h('img', { src: 'assets/logo.png', alt: '' }), h('div', null, h('strong', null, 'M&M Luxe House'), h('small', null, 'Administration'))));
+    sidebar.appendChild(h('div', { class: 'side-brand' }, h('img', { src: 'assets/logo.webp', alt: '' }), h('div', null, h('strong', null, 'M&M Luxe House'), h('small', null, 'Administration'))));
     const nav = h('nav', { class: 'nav' });
     NAV.forEach(group => {
       const items = group.items.filter(allowed);

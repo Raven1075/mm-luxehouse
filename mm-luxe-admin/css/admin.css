@@ -16,6 +16,21 @@
   --ok:#6fc29b;--warn:#e0b25a;--danger:#ee8b80;--info:#8db3f0;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.25);color-scheme:dark;
 }
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] select,
+:root[data-theme='dark'] textarea{
+  background:#222426;
+  color:#f7f2e9;
+  border-color:#5b5d61;
+  caret-color:#f7f2e9;
+}
+:root[data-theme='dark'] input::placeholder,
+:root[data-theme='dark'] textarea::placeholder{color:#c2beb6;opacity:1}
+:root[data-theme='dark'] select option{background:#222426;color:#f7f2e9}
+:root[data-theme='dark'] .field label,
+:root[data-theme='dark'] .label{color:#d2cec6}
+:root[data-theme='dark'] .muted,
+:root[data-theme='dark'] .field .hint{color:#c2beb6}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
@@ -267,3 +282,10 @@ details.raw pre{margin:8px 0 0;padding:10px;background:var(--surface-2);border-r
 :root[data-theme='dark'] .shimmer::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent)}
 @keyframes shimmer{to{transform:translateX(100%)}}@keyframes loading-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:700px){.skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Product promotional-label selectors and editable custom-label chips. */
+.field .checks{display:flex;flex-wrap:wrap;gap:8px}
+.field .checks>.check{padding:8px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-2);transition:border-color .18s,background .18s,color .18s}
+.field .checks>.check:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--surface));color:var(--primary)}
+.custom-label-chip{gap:8px;padding:6px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface)}
+.custom-label-chip .icon-btn{width:auto;height:auto;min-width:24px;padding:3px 6px;border-radius:6px;font-size:11px}

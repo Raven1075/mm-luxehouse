@@ -33,6 +33,40 @@ test('database catalogue rows retain the storefront order contract', () => {
   assert.strictEqual(catalogue.getProductById(42).available, true);
 });
 
+
+test('storefront products preserve assigned promotional labels and gender specifications', () => {
+  const product = publicProduct({
+    legacyId: 73,
+    slug: 'signature-fragrance',
+    name: 'Signature Fragrance',
+    categoryId: { name: 'Perfumes' },
+    price: 4500,
+    salePrice: 4200,
+    image: 'https://example.com/fragrance.jpg',
+    labels: ['new', 'limited'],
+    customLabels: ['Exclusive', 'Almost Sold Out'],
+    gender: 'Unisex',
+    attributes: { audience: 'Unisex', volume: '100ml' }
+  });
+  assert.deepStrictEqual(product.labels, ['new', 'limited']);
+  assert.deepStrictEqual(product.customLabels, ['Exclusive', 'Almost Sold Out']);
+  assert.strictEqual(product.gender, 'Unisex');
+  assert.strictEqual(product.category, 'Perfumes');
+});
+
+test('older storefront products without promotional labels remain valid', () => {
+  const product = publicProduct({
+    legacyId: 74,
+    slug: 'classic-timepiece',
+    name: 'Classic Timepiece',
+    categoryId: { name: 'Watches' },
+    price: 3200,
+    image: 'https://example.com/timepiece.jpg'
+  });
+  assert.deepStrictEqual(product.labels, []);
+  assert.deepStrictEqual(product.customLabels, []);
+});
+
 test('catalogue key features accept newline-delimited strings from older admin saves', () => {
   const product = publicProduct({
     legacyId: 18,
@@ -63,4 +97,15 @@ test('inventory reservations aggregate product variants before decrementing stoc
   const totals = quantities([{ productId: 4, qty: 1 }, { productId: 4, qty: 2 }, { productId: 6, qty: 3 }]);
   assert.strictEqual(totals.get(4), 3);
   assert.strictEqual(totals.get(6), 3);
+});
+
+test('catalogue products expose associated Brand records while preserving legacy brand names', () => {
+  const associated = publicProduct({ legacyId: 43, slug: 'branded-piece', name: 'Branded Piece', categoryId: { name: 'Watches' }, price: 3000, available: true, stockQuantity: 2, image: 'https://example.com/branded.jpg', brand: 'Old display name', brandId: { _id: '507f1f77bcf86cd799439011', name: 'CASIO', slug: 'casio', active: true } });
+  assert.strictEqual(associated.brand, 'CASIO');
+  assert.strictEqual(associated.brandId, '507f1f77bcf86cd799439011');
+  assert.strictEqual(associated.brandSlug, 'casio');
+
+  const legacy = publicProduct({ legacyId: 44, slug: 'legacy-piece', name: 'Legacy Piece', categoryId: { name: 'Watches' }, price: 3000, available: true, stockQuantity: 2, image: 'https://example.com/legacy.jpg', brand: 'SEIKO', brandId: null });
+  assert.strictEqual(legacy.brand, 'SEIKO');
+  assert.strictEqual(legacy.brandId, null);
 });

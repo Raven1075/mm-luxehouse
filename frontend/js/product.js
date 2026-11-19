@@ -1,35 +1,4 @@
 const productPage = document.getElementById('productPage');
-const productReviews = {
-  Watches: [
-    { name: 'Njeri', rating: 5, text: 'Beautiful finish and the quality feels premium.' },
-    { name: 'Kevin', rating: 5, text: 'The fit is perfect and I loved the packaging.' },
-    { name: 'Asha', rating: 4, text: 'Elegant, understated and easy to wear every day.' }
-  ],
-  Smartphones: [
-    { name: 'Brian', rating: 5, text: 'Fast, reliable and the camera quality is excellent.' },
-    { name: 'Mariam', rating: 5, text: 'Very smooth daily use and feels premium in hand.' },
-    { name: 'Sam', rating: 4, text: 'Great value for everyday work and travel.' }
-  ],
-  Earbuds: [
-    { name: 'Lynn', rating: 5, text: 'Comfortable for long calls and the sound is crisp.' },
-    { name: 'Omar', rating: 4, text: 'Perfect for commuting and workouts.' },
-    { name: 'Tess', rating: 5, text: 'Love how compact the case is and the battery life.' }
-  ],
-  Accessories: [
-    { name: 'Kim', rating: 5, text: 'Feels thoughtful and practical for travel.' },
-    { name: 'Evans', rating: 4, text: 'Looks polished and is useful every day.' },
-    { name: 'Jane', rating: 5, text: 'Delivered exactly as described and looks premium.' }
-  ]
-};
-
-function getReviewsForProduct(product) {
-  return productReviews[product.category] || [
-    { name: 'Customer', rating: 5, text: 'A standout piece with thoughtful details and easy everyday styling.' },
-    { name: 'Customer', rating: 4, text: 'Looks elevated and feels like a considered purchase.' },
-    { name: 'Customer', rating: 5, text: 'The quality is excellent and the service was smooth.' }
-  ];
-}
-
 function escapeDescription(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
@@ -90,45 +59,82 @@ function descriptionWithoutLegacyKeyFeatures(value) {
 }
 
 function getProductDetailAction(product, selectedColor, selectedVariant) {
-  const message = encodeURIComponent(`Hello M&M Luxe House, I'm interested in ${product.name} (${selectedColor}, ${selectedVariant}). Please share availability and delivery details.`);
+  const option = selectedVariant ? ` and would like to know more about the ${selectedVariant}` : '';
+  const page = `${window.location.origin}${window.location.pathname}?id=${encodeURIComponent(product.id)}`;
+  const message = encodeURIComponent(`Hello MM Luxe House! I'm interested in ${product.name}${option}. Could you please share more details and confirm its availability?\n\nColour: ${selectedColor}\nPrice: ${formatMoney(selectedVariant ? selectedVariant.salePrice : product.salePrice)}\n${page}`);
   return `https://wa.me/254790056640?text=${message}`;
 }
 
 function renderProductPage() {
+  if (storefrontCatalogueLoading) {
+    productPage.innerHTML = '<section class="product-detail product-detail-loading" aria-label="Loading product"><div class="product-detail-media"><div class="skeleton-block skeleton-image"></div></div><div class="product-detail-info"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line medium"></span><span class="skeleton-block skeleton-line"></span></div></section>';
+    return;
+  }
   const detailProduct = getProductById(new URLSearchParams(window.location.search).get('id'));
   if (!detailProduct) {
     productPage.innerHTML = '<section class="not-found"><p class="eyebrow">NOT FOUND</p><h1>That piece is no longer here.</h1><a class="btn btn-primary" href="products.html">Back to the catalogue <span>→</span></a></section>';
     return;
   }
-  let selectedColor = detailProduct.colors[0]; let selectedVariant = detailProduct.variants[0];
+  detailProduct.variants = (Array.isArray(detailProduct.variants) ? detailProduct.variants : []).filter(variant => variant && String(variant.name || '').trim() && !/^standard$/i.test(String(variant.name).trim()));
+  const hasColourOptions = detailProduct.colors.some(color => color && color !== 'Default');
+  const theme = productTheme(detailProduct);
+  let selectedColor = hasColourOptions ? detailProduct.colors[0] : 'Default';
+  const configuredDefault = detailProduct.variants.find(variant => variant.id === detailProduct.defaultVariantId);
+  let selectedVariant = detailProduct.variationsEnabled ? (configuredDefault || null) : { name: '', price: detailProduct.salePrice, regularPrice: detailProduct.regularPrice, salePrice: detailProduct.salePrice, hasDiscount: detailProduct.hasDiscount, discountPercentage: detailProduct.discountPercentage };
   const relatedProducts = products.filter(product => product.category === detailProduct.category && product.id !== detailProduct.id).slice(0, 4);
-  const reviewItems = getReviewsForProduct(detailProduct).map(review => `<article class="review-card"><div class="review-stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</div><p>“${review.text}”</p><strong>${review.name}</strong></article>`).join('');
   const images = detailProduct.images.length ? detailProduct.images : [detailProduct.image];
+  const videos = Array.isArray(detailProduct.videos) ? detailProduct.videos : [];
   const initialImage = detailProduct.colorImages?.[selectedColor] || images[0];
-  const priceMarkup = variant => variant.salePrice != null
-    ? `<strong class="sale-price">${formatMoney(variant.price)}</strong> <s class="regular-price">${formatMoney(variant.regularPrice)}</s>`
-    : formatMoney(variant.price);
+  const priceMarkup = variant => variant.hasDiscount
+    ? `<strong class="sale-price">${formatMoney(variant.salePrice)}</strong> <s class="regular-price">${formatMoney(variant.regularPrice)}</s> <span class="discount-badge">-${variant.discountPercentage}% OFF</span>`
+    : formatMoney(variant.salePrice);
   const productFeatures = Array.isArray(detailProduct.keyFeatures) && detailProduct.keyFeatures.length ? detailProduct.keyFeatures : legacyKeyFeatures(detailProduct.description);
   const descriptionForDisplay = Array.isArray(detailProduct.keyFeatures) && detailProduct.keyFeatures.length ? detailProduct.description : descriptionWithoutLegacyKeyFeatures(detailProduct.description);
+  // The category owns the attribute definitions. This keeps a perfume from
+  // inheriting clothing/watch fields and avoids exposing internal raw metadata.
+  const ignoredValues = new Set(['', 'null', 'undefined', 'n/a', 'na', '-', 'default']);
+  const productSpecs = (detailProduct.attributeDefinitions || [])
+    .map(definition => ({ key: definition.key, label: definition.key === 'audience' ? 'Gender' : definition.label, value: detailProduct.attributes?.[definition.key], unit: definition.unit || '' }))
+    .filter(item => item.label && item.value !== undefined && item.value !== null && !ignoredValues.has(String(item.value).trim().toLowerCase()))
+    .filter((item, index, items) => items.findIndex(candidate => candidate.label === item.label) === index);
+  if (!productSpecs.some(item => item.key === 'audience') && detailProduct.gender) productSpecs.push({ key: 'gender', label: 'Gender', value: detailProduct.gender, unit: '' });
+  const attributeMarkup = productSpecs.length ? `<section class="product-specifications specification-theme-${theme.specification}" aria-label="Product specifications"><p class="product-spec-heading">Specifications</p><div class="product-attributes">${productSpecs.map(item => `<div class="product-spec"><span>${escapeDescription(item.label)}</span><strong>${escapeDescription(item.value)}${item.unit ? ` ${escapeDescription(item.unit)}` : ''}</strong></div>`).join('')}</div></section>` : '';
   const featureMarkup = productFeatures.length
-    ? `<section class="product-key-features"><p class="eyebrow">KEY FEATURES</p><ul>${productFeatures.map(feature => `<li>${formatFeature(feature)}</li>`).join('')}</ul></section>`
+    ? `<section class="product-key-features"><h2>Key features</h2><ul>${productFeatures.map(feature => `<li>${formatFeature(feature)}</li>`).join('')}</ul></section>`
     : '';
   document.title = `${detailProduct.name} | M&M Luxe House`;
-  productPage.innerHTML = `<div class="breadcrumbs"><a href="index.html">Home</a> / <a href="products.html">Shop</a> / ${detailProduct.category} / ${detailProduct.name}</div><section class="product-detail"><div class="product-detail-media"><img id="heroProductImage" src="${initialImage}" alt="${detailProduct.name}"><div class="product-gallery">${images.map((image, index) => `<button type="button" class="gallery-thumb ${image === initialImage ? 'selected' : ''}" data-image-index="${index}" aria-label="View product image ${index + 1}"><img src="${image}" alt="" loading="lazy"></button>`).join('')}</div></div><div class="product-detail-info"><p class="eyebrow">${detailProduct.tag} · ${detailProduct.category}</p><h1>${detailProduct.name}</h1><p class="detail-price" id="detailPrice">${priceMarkup(selectedVariant)}</p><div class="product-attributes" aria-label="Product specifications">${detailProduct.brand ? `<div class="product-spec"><span>Brand</span><strong>${detailProduct.brand}</strong></div>` : ''}${detailProduct.productType || detailProduct.watchType ? `<div class="product-spec"><span>Type</span><strong>${detailProduct.productType || detailProduct.watchType}</strong></div>` : ''}${detailProduct.gender ? `<div class="product-spec"><span>For</span><strong>${detailProduct.gender}</strong></div>` : ''}</div><div class="option-group"><div class="option-label"><span>Colour</span><span id="selectedColor">${selectedColor}</span></div><div class="option-buttons" id="colorOptions">${detailProduct.colors.map((color, index) => { const colorImage = detailProduct.colorImages?.[color]; return `<button class="option-button color-option ${index === 0 ? 'selected' : ''}" data-color="${color}">${colorImage ? `<img src="${colorImage}" alt="">` : ''}<span>${color}</span></button>`; }).join('')}</div></div><div class="option-group"><div class="option-label"><span>Option</span><span id="selectedVariant">${selectedVariant.name}</span></div><div class="option-buttons" id="variantOptions">${detailProduct.variants.map((variant, index) => `<button class="option-button ${index === 0 ? 'selected' : ''}" data-variant="${variant.name}">${variant.name}${variant.price !== detailProduct.price ? ` · ${formatMoney(variant.price)}` : ''}</button>`).join('')}</div></div><div class="detail-actions">${detailProduct.available ? `<button class="btn btn-primary detail-add" id="detailAdd">Add to bag <span>↗</span></button><button class="btn btn-primary" data-buy-now>Buy now <span>↗</span></button>` : '<button class="btn btn-outline detail-add" disabled>Coming soon</button>'}<a class="btn btn-primary" data-enquire-whatsapp href="${getProductDetailAction(detailProduct, selectedColor, selectedVariant.name)}" target="_blank" rel="noopener">Enquire on WhatsApp <span>↗</span></a></div></div></section><section class="product-description-section"><div class="product-description-copy">${featureMarkup}<p class="eyebrow">PRODUCT DESCRIPTION</p><div class="detail-description">${formatDescription(descriptionForDisplay)}</div></div><div class="product-assurance"><div><strong>Curated quality</strong>Selected with your everyday in mind.</div><div><strong>Easy ordering</strong>Confirm your order directly on WhatsApp.</div><div><strong>Kenya-wide delivery</strong>Delivery details are confirmed with you.</div></div></section><section class="related-section"><div class="section-heading"><div><p class="eyebrow">YOU MAY ALSO LIKE</p><h2>More for <em>your edit.</em></h2></div></div><div class="product-grid">${relatedProducts.map(productCard).join('')}</div></section><section class="review-section"><div class="section-heading"><div><p class="eyebrow">CLIENT LOVE</p><h2>Loved by <em>customers.</em></h2></div></div><div class="review-list">${reviewItems}</div></section>`;
-  setupProductImageScroll(productPage);
-  document.getElementById('colorOptions').addEventListener('click', event => { const button = event.target.closest('[data-color]'); if (!button) return; selectedColor = button.dataset.color; document.querySelectorAll('#colorOptions [data-color]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedColor').textContent = selectedColor; const colorImage = detailProduct.colorImages?.[selectedColor]; if (colorImage) { document.getElementById('heroProductImage').src = colorImage; document.querySelectorAll('.gallery-thumb').forEach((thumb, index) => thumb.classList.toggle('selected', images[index] === colorImage)); } const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant.name); });
-  document.getElementById('variantOptions').addEventListener('click', event => { const button = event.target.closest('[data-variant]'); if (!button) return; selectedVariant = detailProduct.variants.find(variant => variant.name === button.dataset.variant) || detailProduct.variants[0]; document.querySelectorAll('#variantOptions [data-variant]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedVariant').textContent = selectedVariant.name; document.getElementById('detailPrice').innerHTML = priceMarkup(selectedVariant); const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant.name); });
+  const labelNames = { best_selling: 'BEST SELLERS', new: 'NEW', limited: 'LIMITED', hot_deals: 'HOT DEALS' };
+  const productLabels = [...(detailProduct.labels || []).map(label => labelNames[label]).filter(Boolean), ...(detailProduct.customLabels || [])]
+    .filter((label, index, all) => all.findIndex(item => item.toLowerCase() === label.toLowerCase()) === index);
+  const promotionalMarkup = productLabels.length ? `<div class="product-labels detail-product-labels" aria-label="Product labels">${productLabels.map(label => `<span class="product-label">${escapeDescription(label)}</span>`).join('')}</div>` : '';
+  const optionMarkup = detailProduct.variationsEnabled ? `<div class="option-group"><div class="option-label"><span>Option</span><span id="selectedVariant">${selectedVariant?.name || 'Choose an option'}</span></div><div class="option-buttons" id="variantOptions">${detailProduct.variants.map(variant => `<button class="option-button ${selectedVariant?.id === variant.id ? 'selected' : ''}" data-variant="${variant.name}">${variant.name}${variant.salePrice !== detailProduct.salePrice ? ` · ${formatMoney(variant.salePrice)}` : ''}</button>`).join('')}</div></div>` : '';
+  productPage.innerHTML = `<div class="breadcrumbs"><a href="index.html">Home</a> / <a href="products.html">Shop</a> / ${detailProduct.category} / ${detailProduct.name}</div><section class="product-detail"><div class="product-detail-media"><img id="heroProductImage" src="${initialImage}" alt="${detailProduct.name}" fetchpriority="high" decoding="async"><div class="product-gallery">${images.map((image, index) => `<button type="button" class="gallery-thumb ${image === initialImage ? 'selected' : ''}" data-image-index="${index}" aria-label="View product image ${index + 1}"><img src="${image}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div></div><div class="product-detail-info"><p class="eyebrow">THE MM LUXE EDIT</p>${promotionalMarkup}<h1>${detailProduct.name}</h1><p class="detail-price" id="detailPrice">${priceMarkup(selectedVariant || detailProduct)}</p>${attributeMarkup}${hasColourOptions ? `<div class="option-group"><div class="option-label"><span>Colour</span><span id="selectedColor">${selectedColor}</span></div><div class="option-buttons" id="colorOptions">${detailProduct.colors.map((color, index) => { const colorImage = detailProduct.colorImages?.[color]; return `<button class="option-button color-option ${index === 0 ? 'selected' : ''}" data-color="${color}">${colorImage ? `<img src="${colorImage}" alt="" loading="lazy" decoding="async">` : ''}<span>${color}</span></button>`; }).join('')}</div></div>` : ''}${optionMarkup}<div class="detail-actions">${detailProduct.available ? `<button class="btn btn-primary detail-add" id="detailAdd">Add to bag <span>↗</span></button><button class="btn btn-primary" data-buy-now>Buy now <span>↗</span></button>` : '<button class="btn btn-outline detail-add" disabled>Coming soon</button>'}<a class="btn btn-primary" data-enquire-whatsapp href="${getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name)}" target="_blank" rel="noopener">Enquire on WhatsApp <span>↗</span></a></div></div></section><section class="product-description-section"><div class="product-description-copy">${featureMarkup}<p class="eyebrow">PRODUCT DESCRIPTION</p><div class="detail-description">${formatDescription(descriptionForDisplay)}</div></div><div class="product-assurance"><div><strong>Curated quality</strong>Selected with your everyday in mind.</div><div><strong>Easy ordering</strong>Confirm your order directly on WhatsApp.</div><div><strong>Kenya-wide delivery</strong>Delivery details are confirmed with you.</div></div></section><section class="related-section"><div class="section-heading"><div><p class="eyebrow">YOU MAY ALSO LIKE</p><h2>More for <em>your edit.</em></h2></div></div><div class="product-grid">${relatedProducts.map(productCard).join('')}</div></section>`;
+  if (videos.length) {
+    const videoList = document.createElement('div');
+    videoList.className = 'product-videos';
+    videos.forEach((source, index) => {
+      const video = document.createElement('video');
+      video.controls = true; video.preload = 'metadata'; video.setAttribute('aria-label', `Product video ${index + 1}`);
+      const file = document.createElement('source'); file.src = source; video.appendChild(file); videoList.appendChild(video);
+    });
+    productPage.querySelector('.product-detail-media')?.appendChild(videoList);
+  }
+  document.getElementById('colorOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-color]'); if (!button) return; selectedColor = button.dataset.color; document.querySelectorAll('#colorOptions [data-color]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedColor').textContent = selectedColor; const colorImage = detailProduct.colorImages?.[selectedColor]; if (colorImage) { document.getElementById('heroProductImage').src = colorImage; document.querySelectorAll('.gallery-thumb').forEach((thumb, index) => thumb.classList.toggle('selected', images[index] === colorImage)); } const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name); });
+  document.getElementById('variantOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-variant]'); if (!button) return; selectedVariant = detailProduct.variants.find(variant => variant.name === button.dataset.variant) || null; document.querySelectorAll('#variantOptions [data-variant]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedVariant').textContent = selectedVariant.name; document.getElementById('detailPrice').innerHTML = priceMarkup(selectedVariant); const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant.name); });
   document.querySelector('.product-gallery')?.addEventListener('click', event => { const button = event.target.closest('[data-image-index]'); if (!button) return; const image = images[Number(button.dataset.imageIndex)]; document.getElementById('heroProductImage').src = image; document.querySelectorAll('.gallery-thumb').forEach(item => item.classList.toggle('selected', item === button)); });
-  document.getElementById('detailAdd')?.addEventListener('click', () => addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant.name }));
+  document.getElementById('detailAdd')?.addEventListener('click', () => addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' }));
   document.querySelector('[data-buy-now]')?.addEventListener('click', () => {
     if (!detailProduct.available) return;
-    addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant.name });
-    window.location.href = 'checkout.html';
+    if (addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' })) window.location.href = 'checkout.html';
   });
   document.querySelector('[data-enquire-whatsapp]')?.addEventListener('click', event => {
     event.preventDefault();
-    window.open(getProductDetailAction(detailProduct, selectedColor, selectedVariant.name), '_blank', 'noopener');
+    window.open(getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name), '_blank', 'noopener');
   });
+  if (!detailProduct.variationsEnabled) {
+    document.getElementById('variantOptions')?.closest('.option-group')?.remove();
+  }
+  setupProductImageScroll(productPage);
 }
 
 document.addEventListener('mm-luxe-catalogue-loaded', renderProductPage);

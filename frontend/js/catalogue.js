@@ -7,8 +7,17 @@ const typeFilter = document.getElementById('typeFilter');
 const genderFilter = document.getElementById('genderFilter');
 const catalogueSummary = document.getElementById('catalogueSummary');
 const parameters = new URLSearchParams(window.location.search);
-let activeCategory = categories.includes(parameters.get('category')) ? parameters.get('category') : 'All';
+const requestedCategory = parameters.get('category') || '';
+let activeCategory = categories.includes(requestedCategory) ? requestedCategory : 'All';
 let searchTerm = parameters.get('q') || '';
+const activeLabel = parameters.get('label') || '';
+const activeCollection = parameters.get('collection') || '';
+const searchSuggestions = document.createElement('datalist');
+searchSuggestions.id = 'catalogue-search-suggestions';
+[...new Set(products.flatMap(product => [product.name, product.brand, product.productType, product.watchType, product.gender]).filter(Boolean))].sort().forEach(value => { const option = document.createElement('option'); option.value = value; searchSuggestions.appendChild(option); });
+document.body.appendChild(searchSuggestions);
+catalogueSearch.setAttribute('list', searchSuggestions.id);
+catalogueSearch.setAttribute('autocomplete', 'on');
 
 function fillFilter(select, field, label) {
   const values = [...new Set(products.map(product => product[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -19,12 +28,20 @@ function fillFilter(select, field, label) {
 }
 
 function renderCatalogue() {
+  if (storefrontCatalogueLoading) {
+    catalogueSummary.textContent = 'Loading collection…';
+    catalogueGrid.innerHTML = productSkeletons(8);
+    return;
+  }
   fillFilter(brandFilter, 'brand', 'All brands');
   fillFilter(typeFilter, 'productType', 'All types');
   fillFilter(genderFilter, 'gender', 'Everyone');
+  categoryTabs.hidden = !!activeCollection || !!activeLabel;
   categoryTabs.innerHTML = categories.map(category => `<button class="filter-chip ${category === activeCategory ? 'selected' : ''}" data-category="${category}">${category}</button>`).join('');
   catalogueSearch.value = searchTerm;
   let visible = products.filter(product => activeCategory === 'All' || product.category === activeCategory)
+    .filter(product => !activeLabel || product.labels?.includes(activeLabel))
+    .filter(product => !activeCollection || productCollectionType(product) === activeCollection)
     .filter(product => !brandFilter.value || product.brand === brandFilter.value)
     .filter(product => !typeFilter.value || product.watchType === typeFilter.value)
     .filter(product => !genderFilter.value || product.gender === genderFilter.value)
@@ -32,7 +49,13 @@ function renderCatalogue() {
   if (sortProducts.value === 'newest') visible = visible.sort((a, b) => Number(b.isNew) - Number(a.isNew));
   if (sortProducts.value === 'price-low') visible = visible.sort((a, b) => a.price - b.price);
   if (sortProducts.value === 'price-high') visible = visible.sort((a, b) => b.price - a.price);
-  catalogueSummary.textContent = `${visible.length} ${visible.length === 1 ? 'piece' : 'pieces'} ${activeCategory === 'All' ? 'in the collection' : `in ${activeCategory.toLowerCase()}`}`;
+  const collectionName = activeCollection === 'timepieces' ? 'Timepieces' : activeCollection === 'scents' ? 'The Scent Edit' : '';
+  catalogueSummary.textContent = `${visible.length} ${visible.length === 1 ? 'piece' : 'pieces'} ${collectionName ? `in ${collectionName}` : activeLabel ? `in ${activeLabel.replace('_', ' ')} collection` : activeCategory === 'All' ? 'in the collection' : `in ${activeCategory.toLowerCase()}`}`;
+  const heading = document.querySelector('.page-heading h1');
+  const intro = document.querySelector('.page-heading > p:last-child');
+  if (heading && collectionName) heading.textContent = collectionName;
+  if (intro && activeCollection === 'timepieces') intro.textContent = 'Discover refined timepieces selected for elegance, precision and personal style.';
+  if (intro && activeCollection === 'scents') intro.textContent = 'Explore signature fragrances for every mood, moment and personal expression.';
   catalogueGrid.innerHTML = visible.length ? visible.map(productCard).join('') : '<div class="no-results"><p>No pieces matched your search.</p><button class="btn btn-outline" id="resetCatalogue">Clear filters</button></div>';
   setupProductImageScroll(catalogueGrid);
 }

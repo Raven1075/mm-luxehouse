@@ -34,21 +34,27 @@ function buildOrder(body, ctx) {
     const qty = Number(item && item.qty);
     if (!product || !product.available) { errors.items = 'An item in your bag is no longer available.'; return; }
     const colors = Array.isArray(product.colors) && product.colors.length ? product.colors : ['Default'];
-    const variants = Array.isArray(product.variants) && product.variants.length ? product.variants
-      : (Array.isArray(product.models) && product.models.length ? product.models : ['Standard']).map(name => ({ name, price: product.price }));
+    // Older catalogue payloads predate the toggle and retain their historical
+    // selectable options; only an explicit false switches a product to base price.
+    const legacyVariants = Array.isArray(product.variants) && product.variants.length ? product.variants : (Array.isArray(product.models) ? product.models.map(name => ({ name, regularPrice: product.regularPrice ?? product.price, salePrice: product.salePrice ?? product.price })) : []);
+    const usesVariations = product.variationsEnabled !== false && legacyVariants.length > 0;
+    const variants = usesVariations ? legacyVariants : [];
     const color = clean(item.color, 40) || colors[0];
-    const variantName = clean(item.variant, 80) || clean(item.model, 80) || variants[0].name;
+    const variantName = clean(item.variant, 80) || clean(item.model, 80);
     const variant = variants.find(option => option.name === variantName);
-    if (!colors.includes(color) || !variant || !Number.isInteger(qty) || qty < 1 || qty > 20) {
+    if (!colors.includes(color) || (usesVariations && !variant) || (!usesVariations && variantName) || !Number.isInteger(qty) || qty < 1 || qty > 20) {
       errors.items = `Check the options or quantity for ${product.name}.`; return;
     }
-    const regularPrice = Number(variant.regularPrice ?? variant.price ?? product.regularPrice ?? product.price);
-    const unitPrice = Number(variant.salePrice ?? (variant.price != null ? variant.price : (product.salePrice ?? regularPrice)));
+    const regularPrice = Number(variant?.regularPrice ?? product.regularPrice ?? product.price);
+    // salePrice is the sole price used to create an order. `price` is only a
+    // backwards-compatible public alias for salePrice and is never trusted from
+    // the request body.
+    const unitPrice = Number(variant?.salePrice ?? product.salePrice);
     if (!Number.isFinite(unitPrice) || !Number.isFinite(regularPrice) || unitPrice < 0 || unitPrice > regularPrice) {
       errors.items = `The price for ${product.name} is invalid. Please contact the shop.`; return;
     }
     const key = `${product.id}|${color}|${variantName}`;
-    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, variant: variantName, unitPrice, qty: 0 };
+    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, variant: variantName || 'Standard', unitPrice, qty: 0 };
     line.qty = Math.min(20, line.qty + qty);
     lines.set(key, line);
   });
