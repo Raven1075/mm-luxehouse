@@ -18,6 +18,9 @@ function buildOrder(body, ctx) {
   const errors = {};
   const b = body && typeof body === 'object' ? body : {};
 
+  // Legal acceptance is recorded with the order; do not trust a client-only checkbox.
+  if (b.termsAccepted !== true) errors.termsAccepted = 'Please accept the Terms & Conditions to place your order.';
+
   // Customer
   const name = clean(b.customer && b.customer.name, 80);
   const phone = normalisePhone(b.customer && b.customer.phone);
@@ -37,24 +40,25 @@ function buildOrder(body, ctx) {
     // Older catalogue payloads predate the toggle and retain their historical
     // selectable options; only an explicit false switches a product to base price.
     const legacyVariants = Array.isArray(product.variants) && product.variants.length ? product.variants : (Array.isArray(product.models) ? product.models.map(name => ({ name, regularPrice: product.regularPrice ?? product.price, salePrice: product.salePrice ?? product.price })) : []);
-    const usesVariations = product.variationsEnabled !== false && legacyVariants.length > 0;
+    const usesVariations = product.variationsEnabled === true || (product.variationsEnabled !== false && legacyVariants.length > 0);
     const variants = usesVariations ? legacyVariants : [];
     const color = clean(item.color, 40) || colors[0];
     const variantName = clean(item.variant, 80) || clean(item.model, 80);
     const variant = variants.find(option => option.name === variantName);
-    if (!colors.includes(color) || (usesVariations && !variant) || (!usesVariations && variantName) || !Number.isInteger(qty) || qty < 1 || qty > 20) {
+    if (!colors.includes(color) || (usesVariations && (!variants.length || !variant)) || (!usesVariations && variantName) || !Number.isInteger(qty) || qty < 1 || qty > 20) {
       errors.items = `Check the options or quantity for ${product.name}.`; return;
     }
     const regularPrice = Number(variant?.regularPrice ?? product.regularPrice ?? product.price);
     // salePrice is the sole price used to create an order. `price` is only a
     // backwards-compatible public alias for salePrice and is never trusted from
     // the request body.
-    const unitPrice = Number(variant?.salePrice ?? product.salePrice);
+    const unitPrice = Number(variant ? (variant.salePrice ?? variant.price) : (product.salePrice ?? product.price));
     if (!Number.isFinite(unitPrice) || !Number.isFinite(regularPrice) || unitPrice < 0 || unitPrice > regularPrice) {
       errors.items = `The price for ${product.name} is invalid. Please contact the shop.`; return;
     }
     const key = `${product.id}|${color}|${variantName}`;
-    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, variant: variantName || 'Standard', unitPrice, qty: 0 };
+    const unitCost = Number(variant?._costPrice ?? product._costPrice);
+    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, variant: variantName || 'Standard', unitPrice, ...(Number.isFinite(unitCost) && unitCost >= 0 ? { unitCost } : {}), qty: 0 };
     line.qty = Math.min(20, line.qty + qty);
     lines.set(key, line);
   });
@@ -116,6 +120,7 @@ function buildOrder(body, ctx) {
         fee: deliveryFee, feePending, source, estate, street, landmark, instructions, gps
       },
       total,
+      legalAcceptance: { termsVersion: '2026-11-19', privacyVersion: '2026-11-19', acceptedAt: new Date() },
       payment: { method: paymentMethod, status: paymentMethod === 'pod' ? 'pay_on_delivery' : feePending ? 'awaiting_delivery_confirmation' : 'pending' }
     }
   };

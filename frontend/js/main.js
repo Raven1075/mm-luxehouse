@@ -7,13 +7,14 @@ const LOGO_DARK = 'assets/images/mm-luxe-house-logo-dark.png';
 let cart = [];
 
 try { cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); } catch { cart = []; }
+if (!Array.isArray(cart)) cart = [];
 // Keep saved cart rows until the async catalogue request completes; the
 // homepage uses a compact payload, but it still contains everything cart needs.
-cart = cart.filter(item => item && Number.isFinite(Number(item.id)) && Number(item.qty) > 0)
-  .map(item => ({ ...item, id: Number(item.id), qty: Number(item.qty) }));
+cart = cart.filter(item => item && typeof item === 'object' && !Array.isArray(item))
+  .map((item, index) => ({ ...item, id: Number(item.id), qty: Number(item.qty), key: item.key || `legacy-${index}-${item.id ?? 'unknown'}` }));
+const { variantFor, productPrice, resolveCartItem } = window.MMCartPricing || {};
+if (!variantFor || !productPrice || !resolveCartItem) throw new Error('Cart pricing helpers did not load.');
 
-function variantFor(product, name) { return product.variationsEnabled ? product.variants.find(variant => variant.name === name) || null : null; }
-function productPrice(product, variantName) { return Number(variantFor(product, variantName)?.salePrice ?? product.salePrice); }
 function productPriceMarkup(product) {
   const sale = product.salePrice, regular = product.regularPrice;
   return product.hasDiscount
@@ -73,19 +74,19 @@ function setupProductImageScroll(root = document) {
 }
 
 function saveCart() { localStorage.setItem(CART_KEY, JSON.stringify(cart)); renderCart(); document.dispatchEvent(new CustomEvent('mm-luxe-cart-updated')); }
-function addToCart(id, options = {}) { const product = getProductById(id); if (!product || !product.available) return; const color = options.color || product.colors[0] || 'Default'; const configuredDefault = product.variants.find(item => item.id === product.defaultVariantId)?.name || ''; const variant = options.variant || options.model || configuredDefault; if (product.variationsEnabled && !variantFor(product, variant)) { showToast('Choose a purchase option first'); return false; } const key = `${product.id}-${color}-${variant}`; const existing = cart.find(item => item.key === key); if (existing) existing.qty += 1; else cart.push({ id: product.id, key, color, variant, qty: 1 }); saveCart(); showToast(`${product.name} added to your bag`); return true; }
+function addToCart(id, options = {}) { const product = getProductById(id); if (!product || !product.available) return false; const color = options.color || product.colors?.[0] || 'Default'; const configuredDefault = product.variants?.find(item => String(item.id) === String(product.defaultVariantId))?.name || ''; const variant = options.variant || options.model || configuredDefault; if ((product.variationsEnabled || (product.variationsEnabled === undefined && (product.variants?.length || product.models?.length))) && !variantFor(product, variant)) { showToast('Choose a valid purchase option first'); return false; } const key = `${product.id}-${color}-${variant || ''}`; const existing = cart.find(item => item.key === key); if (existing) existing.qty += 1; else cart.push({ id: product.id, key, color, variant: variant || '', qty: 1 }); saveCart(); showToast(`${product.name} added to your bag`); return true; }
 function changeQuantity(key, amount) { const item = cart.find(entry => entry.key === key); if (!item) return; item.qty += amount; if (item.qty <= 0) cart = cart.filter(entry => entry.key !== key); saveCart(); }
-function cartSubtotal() { return cart.reduce((total, item) => total + productPrice(getProductById(item.id), item.variant) * item.qty, 0); }
+function cartSubtotal() { const resolved = cart.map(item => resolveCartItem(item, getProductById)); if (resolved.some(line => !line.valid)) return NaN; return resolved.reduce((total, line) => total + line.lineTotal, 0); }
 
 function renderCart() {
   if (storefrontCatalogueLoading) return;
-  const itemCount = cart.reduce((total, item) => total + item.qty, 0); const subtotal = cartSubtotal();
+  const itemCount = cart.reduce((total, item) => total + (Number.isInteger(item.qty) && item.qty > 0 ? item.qty : 0), 0); const subtotal = cartSubtotal();
   document.querySelectorAll('[data-cart-count]').forEach(element => { element.textContent = itemCount; });
   document.querySelectorAll('[data-drawer-count]').forEach(element => { element.textContent = `(${itemCount})`; });
-  document.querySelectorAll('[data-cart-subtotal]').forEach(element => { element.textContent = formatMoney(subtotal); });
-  document.querySelectorAll('[data-cart-total]').forEach(element => { element.textContent = formatMoney(subtotal); });
+  document.querySelectorAll('[data-cart-subtotal]').forEach(element => { element.textContent = Number.isFinite(subtotal) ? formatMoney(subtotal) : 'Review bag'; });
+  document.querySelectorAll('[data-cart-total]').forEach(element => { element.textContent = Number.isFinite(subtotal) ? formatMoney(subtotal) : 'Review bag'; });
   document.querySelectorAll('[data-cart-items]').forEach(container => {
-    container.innerHTML = cart.length ? cart.map(item => { const product = getProductById(item.id); const price = productPrice(product, item.variant); return `<div class="cart-row"><img src="${product.image}" alt="${product.name}"><div><h4>${product.name}</h4><p>${item.color} · ${item.variant}</p><strong>${formatMoney(price)}</strong><div class="qty-controls"><button data-cart-change="-1" data-cart-key="${item.key}" aria-label="Decrease quantity">−</button><span>${item.qty}</span><button data-cart-change="1" data-cart-key="${item.key}" aria-label="Increase quantity">+</button></div></div><button class="remove-item" data-cart-remove="${item.key}" aria-label="Remove ${product.name}">×</button></div>`; }).join('') : '<div class="empty-cart"><span>✧</span><h4>Your bag is waiting.</h4><p>Find a detail that feels like you.</p><a href="products.html" class="btn btn-primary">Explore products <span>↗</span></a></div>';
+    container.innerHTML = cart.length ? cart.map(item => { const line = resolveCartItem(item, getProductById); if (!line.valid) return `<div class="cart-row cart-row-invalid"><div><h4>Bag item needs attention</h4><p>${escapeHtml(line.reason)}</p></div><button class="remove-item" data-cart-remove="${escapeHtml(item.key || '')}" aria-label="Remove invalid item">×</button></div>`; const { product, item: safeItem, unitPrice } = line; return `<div class="cart-row"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}"><div><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(safeItem.color)}${safeItem.variant ? ` · ${escapeHtml(safeItem.variant)}` : ''}</p><strong>${formatMoney(unitPrice)}</strong><div class="qty-controls"><button data-cart-change="-1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Decrease quantity">−</button><span>${safeItem.qty}</span><button data-cart-change="1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Increase quantity">+</button></div></div><button class="remove-item" data-cart-remove="${escapeHtml(safeItem.key)}" aria-label="Remove ${escapeHtml(product.name)}">×</button></div>`; }).join('') : '<div class="empty-cart"><span>✧</span><h4>Your bag is waiting.</h4><p>Find a detail that feels like you.</p><a href="products.html" class="btn btn-primary">Explore products <span>↗</span></a></div>';
   });
 }
 
@@ -232,15 +233,16 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
   input.addEventListener('blur', () => setTimeout(close, 160));
   input.addEventListener('focus', () => { if (input.value.trim().length >= 2) open(); });
 });
-document.querySelectorAll('[data-order-whatsapp]').forEach(button => button.addEventListener('click', () => { if (!cart.length) { showToast('Your bag is empty'); return; } const lines = cart.map(item => { const product = getProductById(item.id); return `${item.qty}× ${product.name}${item.variant ? ` (${item.variant})` : ''} · ${formatMoney(productPrice(product, item.variant) * item.qty)}`; }); const message = encodeURIComponent(`Hello MM Luxe House! I'm interested in the items in my shopping cart. Could you please assist me with placing my order?\n\n${lines.join('\n')}\n\nCart total: ${formatMoney(cartSubtotal())}`); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
+document.querySelectorAll('[data-order-whatsapp]').forEach(button => button.addEventListener('click', () => { if (!cart.length) { showToast('Your bag is empty'); return; } const resolved = cart.map(item => resolveCartItem(item, getProductById)); if (resolved.some(line => !line.valid)) { showToast('Please review the items in your bag before ordering'); return; } const lines = resolved.map(line => `${line.item.qty}× ${line.product.name}${line.item.variant ? ` (${line.item.variant})` : ''} · ${formatMoney(line.lineTotal)}`); const message = encodeURIComponent(`Hello MM Luxe House! I'm interested in the items in my shopping cart. Could you please assist me with placing my order?\n\n${lines.join('\n')}\n\nCart total: ${formatMoney(cartSubtotal())}`); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
 document.querySelectorAll('.whatsapp-float').forEach(link => link.addEventListener('click', event => { event.preventDefault(); const message = encodeURIComponent("Hello MM Luxe House! I'd like to make an enquiry about your products. Could you please assist me?"); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
 
 document.addEventListener('mm-luxe-catalogue-loaded', () => {
-  cart = cart.filter(item => getProductById(item.id) && item.qty > 0).map(item => {
+  // Keep old/unresolvable rows visible for customer review; never silently drop them.
+  cart = cart.map(item => {
     const product = getProductById(item.id);
-    const variant = product.variationsEnabled ? (item.variant || item.model || '') : '';
-    const color = item.color || 'Default';
-    return { ...item, key: `${item.id}-${color}-${variant}`, color, variant };
+    if (!product) return item;
+    const line = resolveCartItem(item, getProductById);
+    return line.valid ? line.item : item;
   });
   localStorage.setItem(CART_KEY, JSON.stringify(cart));
   renderProductGrids(); renderCart();

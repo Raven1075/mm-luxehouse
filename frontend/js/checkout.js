@@ -20,16 +20,23 @@
 
   /* ---------- Order summary ---------- */
   function renderSummary() {
-    $('#summaryItems').innerHTML = cart.map(item => {
-      const product = getProductById(item.id);
-      const unitPrice = productPrice(product, item.variant);
-      return `<div class="summary-row"><img src="${esc(product.image)}" alt=""><div><h4>${esc(product.name)}</h4><p>${esc(item.color)} · ${esc(item.variant)}</p><p>${item.qty} × ${formatMoney(unitPrice)}</p></div><strong>${formatMoney(unitPrice * item.qty)}</strong></div>`;
-    }).join('');
-    $('#sumSubtotal').textContent = formatMoney(subtotal());
+    const resolved = cart.map(item => ({ source: item, result: resolveCartItem(item, getProductById) }));
+    const invalid = resolved.filter(row => !row.result.valid);
+    const validLines = resolved.filter(row => row.result.valid).map(row => row.result);
+    const warning = invalid.length
+      ? `<div class="checkout-cart-warning" role="alert"><strong>Some items need attention.</strong><ul>${invalid.map(row => `<li>${esc(row.result.reason)}</li>`).join('')}</ul><p>Remove the affected item from your bag or return to the product page and select its options again. Your order cannot be placed until every item is valid.</p></div>`
+      : '';
+    const rows = validLines.map(line => `<div class="summary-row"><img src="${esc(line.product.image)}" alt=""><div><h4>${esc(line.product.name)}</h4><p>${esc(line.item.color)}${line.item.variant ? ` · ${esc(line.item.variant)}` : ''}</p><p>${line.item.qty} × ${formatMoney(line.unitPrice)}</p></div><strong>${formatMoney(line.lineTotal)}</strong></div>`).join('');
+    $('#summaryItems').innerHTML = warning + rows;
+    const validSubtotal = validLines.reduce((sum, line) => sum + line.lineTotal, 0);
+    $('#sumSubtotal').textContent = invalid.length ? `${formatMoney(validSubtotal)} · review bag` : formatMoney(validSubtotal);
     $('#sumDelivery').textContent = !state.location ? 'Choose a location' : state.location.fee === 0 ? 'Free' : feePending() ? 'To be confirmed' : formatMoney(state.location.fee);
-    const total = `${formatMoney(subtotal() + deliveryFee())}${feePending() ? ' + delivery' : ''}`;
+    const total = invalid.length ? 'Review bag items' : `${formatMoney(validSubtotal + deliveryFee())}${feePending() ? ' + delivery' : ''}`;
     $('#sumTotal').textContent = total;
     document.querySelectorAll('[data-summary-total]').forEach(el => { el.textContent = total; });
+    placeButton.disabled = invalid.length > 0 || state.loadFailed || state.offline || state.submitting;
+    if (invalid.length) showFormError('Please review the highlighted bag items before placing your order.');
+    else if (formError.textContent.includes('bag items')) formError.hidden = true;
   }
 
   /* ---------- Selected location card ---------- */
@@ -226,6 +233,7 @@
     if (!normalisePhone(f.phone.value)) errors.phone = 'Enter a valid Kenyan phone number, for example 0712 345 678.';
     if (f.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.value.trim())) errors.email = 'Enter a valid email address or leave it blank.';
     if (!allowedPayments().includes(state.payment)) errors.payment = 'Choose a payment method.';
+    if (!f.termsAccepted.checked) errors.termsAccepted = 'Please accept the Terms & Conditions to place your order.';
     return errors;
   }
 
@@ -241,6 +249,8 @@
     event.preventDefault();
     if (state.submitting) return;
     clearAllErrors();
+    const cartChecks = cart.map(item => resolveCartItem(item, getProductById));
+    if (!cart.length || cartChecks.some(line => !line.valid)) { renderSummary(); showFormError('Your bag contains an item that needs attention. Please correct it before placing your order.'); return; }
     const errors = validate();
     if (Object.keys(errors).length) { applyErrors(errors); return; }
     const f = form.elements;
@@ -249,11 +259,12 @@
       const response = await fetch('/api/orders', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: cart.map(({ id, color, variant, qty }) => ({ id, color, variant, qty })),
+          items: cartChecks.map(line => ({ id: line.item.id, color: line.item.color, variant: line.item.variant, qty: line.item.qty })),
           customer: { name: f.name.value, phone: f.phone.value, email: f.email.value },
           delivery: { locationId: state.location ? state.location.slug : null, source: state.source, estate: f.estate.value, street: f.street.value, landmark: f.landmark.value, instructions: f.instructions.value, gps: state.gps },
           paymentMethod: state.payment,
-          expectedTotal: subtotal() + deliveryFee()
+          termsAccepted: f.termsAccepted.checked,
+          expectedTotal: cartChecks.reduce((sum, line) => sum + line.lineTotal, 0) + deliveryFee()
         })
       });
       const data = await response.json().catch(() => ({}));
@@ -262,7 +273,7 @@
       else if (response.status === 409 && data.error === 'price_changed') { await loadLocations(); showFormError(`${data.message} The new total is ${formatMoney(data.quote.total)}${data.quote.feePending ? ' plus delivery' : ''}.`); }
       else showFormError(data.message || 'We couldn’t place your order. Please try again.');
     } catch { showFormError('We couldn’t reach the server. Check your connection and try again.'); }
-    finally { state.submitting = false; placeButton.removeAttribute('aria-busy'); placeButton.classList.remove('is-processing'); placeButton.disabled = state.loadFailed || state.offline; placeButton.innerHTML = 'Place order <span>↗</span>'; }
+    finally { state.submitting = false; placeButton.removeAttribute('aria-busy'); placeButton.classList.remove('is-processing'); placeButton.innerHTML = 'Place order <span>↗</span>'; renderSummary(); }
   });
 
   /* ---------- Confirmation and receipt ---------- */
@@ -325,7 +336,7 @@
         showError('location', 'Delivery areas couldn’t be loaded. Refresh the page, or message us on WhatsApp to order.');
       }
     }
-    placeButton.disabled = state.loadFailed || state.offline; locateButton.disabled = state.loadFailed; search.disabled = state.loadFailed;
+    locateButton.disabled = state.loadFailed; search.disabled = state.loadFailed;
     renderAll();
   }
 

@@ -33,7 +33,7 @@ function publicProduct(product, categoryNames) {
       ? Number(requestedSalePrice)
       : regularPrice;
     const hasDiscount = salePrice < regularPrice;
-    return {
+    const row = {
       id: variant._id ? String(variant._id) : variant.name,
       name: variant.name,
       regularPrice,
@@ -42,6 +42,8 @@ function publicProduct(product, categoryNames) {
       discountPercentage: hasDiscount ? Math.round(((regularPrice - salePrice) / regularPrice) * 100) : 0,
       hasDiscount
     };
+    Object.defineProperty(row, '_costPrice', { value: variant.costPrice ?? null, enumerable: false });
+    return row;
   });
   const images = Array.isArray(product.images) && product.images.length ? product.images : (product.image ? [product.image] : []);
   const colorImages = product.colorImages instanceof Map ? Object.fromEntries(product.colorImages) : (product.colorImages || {});
@@ -50,7 +52,7 @@ function publicProduct(product, categoryNames) {
   const regularPrice = defaultVariant ? defaultVariant.regularPrice : product.price;
   const salePrice = defaultVariant ? defaultVariant.salePrice : (product.salePrice != null && product.salePrice <= product.price ? product.salePrice : product.price);
   const hasDiscount = salePrice < regularPrice;
-  return {
+  const result = {
     id: product.legacyId,
     slug: product.slug,
     name: product.name,
@@ -83,6 +85,8 @@ function publicProduct(product, categoryNames) {
     gender: product.gender || '',
     attributes: product.attributes instanceof Map ? Object.fromEntries(product.attributes) : (product.attributes || {})
   };
+  Object.defineProperty(result, '_costPrice', { value: product.costPrice ?? null, enumerable: false });
+  return result;
 }
 
 function catalogueFromProducts(products, categoryNames) {

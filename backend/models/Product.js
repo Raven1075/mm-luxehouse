@@ -4,7 +4,8 @@ const { invalidateStorefrontCatalogue } = require('../services/cache');
 const variantSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 80 },
   price: { type: Number, default: null, min: 0 },
-  salePrice: { type: Number, default: null, min: 0 }
+  salePrice: { type: Number, default: null, min: 0 },
+  costPrice: { type: Number, default: null, min: 0 }
 }, { _id: true });
 
 const schema = new mongoose.Schema({
@@ -16,6 +17,7 @@ const schema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 160 },
   price: { type: Number, required: true, min: 0 },
   salePrice: { type: Number, default: null, min: 0 },
+  costPrice: { type: Number, default: null, min: 0 },
   tag: { type: String, default: '', trim: true, maxlength: 80 },
   labels: { type: [{ type: String, enum: ['best_selling', 'new', 'limited', 'hot_deals'] }], default: [], validate: value => value.length <= 4 && new Set(value).size === value.length },
   customLabels: { type: [{ type: String, trim: true, maxlength: 40 }], default: [], validate: value => value.length <= 8 && new Set(value.map(label => label.toLowerCase())).size === value.length },

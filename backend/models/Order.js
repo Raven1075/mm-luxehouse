@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const itemSchema = new mongoose.Schema({
   productId: Number, name: String, category: String, color: String, variant: String, model: String,
-  unitPrice: Number, qty: Number, lineTotal: Number
+  unitPrice: Number, unitCost: Number, qty: Number, lineTotal: Number
 }, { _id: false });
 
 const noteSchema = new mongoose.Schema({
@@ -37,6 +37,7 @@ const schema = new mongoose.Schema({
     gps: { latitude: Number, longitude: Number, accuracy: Number }
   },
   total: Number,
+  legalAcceptance: { termsVersion: String, privacyVersion: String, acceptedAt: Date },
   payment: {
     method: { type: String, enum: ['pod', 'mpesa'] },
     status: { type: String, enum: ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid'] }

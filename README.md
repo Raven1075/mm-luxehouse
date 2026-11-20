@@ -49,3 +49,10 @@ Reference coordinates are empty on purpose. To turn matching on: add latitude/lo
 - The public catalogue uses Redis when configured and an in-process TTL cache otherwise. Successful product, category, brand, and inventory changes—including checkout stock reservations—invalidate both catalogue caches.
 - For a multi-instance deployment, configure Redis so catalogue cache invalidation is shared across server instances. Enable platform-level Brotli/gzip for API JSON and HTML responses where supported.
 - The decorative live watch updates once per second instead of continuously repainting at animation-frame frequency.
+
+
+## Legal pages and checkout consent
+- `frontend/legal.html` contains the customer-facing privacy notice, terms and conditions, shipping/delivery policy, returns/refunds policy, cookie/storage notice, and contact/business information. Footer links expose these policies across the storefront.
+- Checkout requires explicit acceptance of the Terms & Conditions and acknowledgement of the Privacy Policy. The API independently validates this acceptance and records the policy version and timestamp on each order.
+- Before public launch, replace/complete the business identity details in `frontend/legal.html`: legal operator name/status, company or business registration number where applicable, address for service, and a dedicated privacy/contact email. Confirm actual data processors, international data transfers, retention schedule, ODPC registration status, and final return/refund practice with a Kenyan advocate.
+- The legal copy is a project-specific starting draft, not legal advice or a compliance certification.

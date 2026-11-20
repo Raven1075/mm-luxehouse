@@ -100,8 +100,9 @@ function productData(body) {
     const name = text(variant && variant.name, 80);
     const price = variant && variant.price !== undefined && variant.price !== null && variant.price !== '' ? Number(variant.price) : null;
     const salePrice = variant && variant.salePrice !== undefined && variant.salePrice !== null && variant.salePrice !== '' ? Number(variant.salePrice) : null;
+    const costPrice = variant && variant.costPrice !== undefined && variant.costPrice !== null && variant.costPrice !== '' ? Number(variant.costPrice) : null;
     const id = variant && mongoose.isObjectIdOrHexString(variant._id || variant.id) ? String(variant._id || variant.id) : null;
-    return { ...(id ? { _id: id } : {}), name, price, salePrice };
+    return { ...(id ? { _id: id } : {}), name, price, salePrice, costPrice };
   }) : Array.isArray(body.models) && body.models.length ? body.models.map(name => ({ name: text(name, 80), price: null, salePrice: null })) : [];
   const colors = Array.isArray(body.colors) && body.colors.length ? values(body.colors, 40) : [];
   const suppliedColorImages = body.colorImages && typeof body.colorImages === 'object' && !Array.isArray(body.colorImages) ? body.colorImages : {};
@@ -123,6 +124,7 @@ function productData(body) {
     // the clearer API name too, while retaining existing admin integrations.
     price: Number(body.regularPrice ?? body.price),
     salePrice: body.salePrice === undefined || body.salePrice === null || body.salePrice === '' ? null : Number(body.salePrice),
+    costPrice: body.costPrice === undefined || body.costPrice === null || body.costPrice === '' ? null : Number(body.costPrice),
     tag: body.tag === undefined || body.tag === '' ? '' : text(body.tag, 80),
     labels: selectedLabels,
     customLabels: [...new Map(cleanedCustomLabels.filter(value => !selectedLabelNames.has(value.toLowerCase())).map(value => [value.toLowerCase(), value])).values()],
@@ -150,9 +152,9 @@ function productData(body) {
   const validVideo = video => /^https:\/\//i.test(video) || /^\/uploads\/products\/[a-f0-9-]+\.(?:mp4|webm)$/i.test(video);
   const variantsValid = variants.length <= 20 && variants.every(variant => variant.name &&
     (variant.price === null || (Number.isFinite(variant.price) && variant.price >= 0)) &&
-    (variant.salePrice === null || (Number.isFinite(variant.salePrice) && variant.salePrice >= 0 && variant.salePrice <= (variant.price ?? data.price)))) &&
+    (variant.salePrice === null || (Number.isFinite(variant.salePrice) && variant.salePrice >= 0 && variant.salePrice <= (variant.price ?? data.price))) && (variant.costPrice === null || (Number.isFinite(variant.costPrice) && variant.costPrice >= 0))) &&
     new Set(variants.map(variant => variant.name.toLowerCase())).size === variants.length;
-  if (!data.name || !Number.isFinite(data.price) || data.price < 0 || data.salePrice !== null && (!Number.isFinite(data.salePrice) || data.salePrice < 0 || data.salePrice > data.price) || data.tag === null || images.length < 1 || images.length > 15 || images.some(image => !validImage(image)) || data.videos.length > 3 || data.videos.some(video => !validVideo(video)) || data.description === null || colors === null || !variantsValid || (data.variationsEnabled && !variants.length) || (data.defaultVariantId && !variants.some(variant => String(variant._id || '') === data.defaultVariantId)) || (data.defaultVariantName && !variants.some(variant => variant.name === data.defaultVariantName)) || data.brand === null || data.watchType === null || data.gender === null || Object.values(colorImages).some(image => !validImage(image) || !images.includes(image))) return null;
+  if (!data.name || !Number.isFinite(data.price) || data.price < 0 || data.costPrice !== null && (!Number.isFinite(data.costPrice) || data.costPrice < 0) || data.salePrice !== null && (!Number.isFinite(data.salePrice) || data.salePrice < 0 || data.salePrice > data.price) || data.tag === null || images.length < 1 || images.length > 15 || images.some(image => !validImage(image)) || data.videos.length > 3 || data.videos.some(video => !validVideo(video)) || data.description === null || colors === null || !variantsValid || (data.variationsEnabled && !variants.length) || (data.defaultVariantId && !variants.some(variant => String(variant._id || '') === data.defaultVariantId)) || (data.defaultVariantName && !variants.some(variant => variant.name === data.defaultVariantName)) || data.brand === null || data.watchType === null || data.gender === null || Object.values(colorImages).some(image => !validImage(image) || !images.includes(image))) return null;
   ['available', 'isNew'].forEach(key => { if (body[key] !== undefined) data[key] = !!body[key]; });
   if (body.stockQuantity !== undefined) {
     const stockQuantity = body.stockQuantity === null || body.stockQuantity === '' ? null : Number(body.stockQuantity);
@@ -413,7 +415,7 @@ router.get('/products', requirePermission('products:read'), async (req, res, nex
     const [products, total] = await Promise.all([Product.find(filter).populate('categoryId', 'name').populate('brandId', 'name slug active').sort(sort).skip((page - 1) * limit).limit(limit).lean(), Product.countDocuments(filter)]);
     const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
     const pathById = new Map(categoryRows.map(category => [String(category._id), category.fullName]));
-    res.json({ products: products.map(product => ({ ...publicProduct(product), _id: product._id, categoryId: product.categoryId?._id, categoryPath: pathById.get(String(product.categoryId?._id)) || product.categoryId?.name || '', categoryActive: product.categoryId?.active !== false, archived: !!product.archived })), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    res.json({ products: products.map(product => ({ ...publicProduct(product), _id: product._id, costPrice: product.costPrice ?? null, variants: (product.variants || []).map(v => ({ _id: v._id, name: v.name, price: v.price ?? null, salePrice: v.salePrice ?? null, costPrice: v.costPrice ?? null })), categoryId: product.categoryId?._id, categoryPath: pathById.get(String(product.categoryId?._id)) || product.categoryId?.name || '', categoryActive: product.categoryId?.active !== false, archived: !!product.archived })), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   } catch (error) { next(error); }
 });
 
@@ -424,8 +426,8 @@ router.get('/products/:id', requirePermission('products:read'), async (req, res,
     const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
     const selectedCategory = categoryRows.find(category => String(category._id) === String(product.categoryId?._id));
     res.json({ product: {
-      ...publicProduct(product), price: product.price, salePrice: product.salePrice,
-      variants: (product.variants?.length ? product.variants : (product.models || []).map(name => ({ name, price: null, salePrice: null }))).map(variant => ({ _id: variant._id ? String(variant._id) : null, name: variant.name, price: variant.price ?? null, salePrice: variant.salePrice ?? null })),
+      ...publicProduct(product), price: product.price, salePrice: product.salePrice, costPrice: product.costPrice ?? null,
+      variants: (product.variants?.length ? product.variants : (product.models || []).map(name => ({ name, price: null, salePrice: null }))).map(variant => ({ _id: variant._id ? String(variant._id) : null, name: variant.name, price: variant.price ?? null, salePrice: variant.salePrice ?? null, costPrice: variant.costPrice ?? null })),
       variationsEnabled: !!product.variationsEnabled,
       defaultVariantId: product.defaultVariantId ? String(product.defaultVariantId) : null,
       _id: product._id, categoryId: product.categoryId?._id,

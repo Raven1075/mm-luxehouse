@@ -51,7 +51,7 @@ const base = (over = {}) => ({
   items: [{ id: 1, color: 'Rose Gold', model: '36 mm', qty: 2 }],
   customer: { name: 'Amina Wanjiru', phone: '0712345678', email: '' },
   delivery: { locationId: 'kilimani', source: 'search', estate: 'Kilimani', street: 'Argwings Kodhek Rd' },
-  paymentMethod: 'pod', ...over
+  paymentMethod: 'pod', termsAccepted: true, ...over
 });
 const ctx = { catalogue, locations, gpsMatch: null };
 
@@ -143,4 +143,50 @@ test('product collection classification uses category and product metadata', () 
   assert.strictEqual(catalogue.productCollectionType({ category: 'Watches', gender: 'Men' }), 'timepieces');
   assert.strictEqual(catalogue.productCollectionType({ category: 'Beauty', productType: 'Eau de Parfum' }), 'scents');
   assert.strictEqual(catalogue.productCollectionType({ category: 'Accessories', productType: 'Leather wallet' }), '');
+});
+
+test('checkout requires explicit acceptance of legal terms', () => {
+  const result = buildOrder(base({ termsAccepted: false }), ctx);
+  assert.ok(result.errors && result.errors.termsAccepted);
+});
+
+
+test('variable product order uses the selected variant sale price', () => {
+  const variableCatalogue = {
+    getProductById: id => id === 77 ? { id: 77, name: 'Variable timepiece', category: 'Timepieces', available: true, colors: ['Silver'], variationsEnabled: true, price: 5000, salePrice: 4500, variants: [
+      { name: '40 mm', regularPrice: 5000, salePrice: 4700 },
+      { name: '44 mm', regularPrice: 6000, salePrice: 5500 }
+    ] } : null
+  };
+  const result = buildOrder(base({ items: [{ id: 77, color: 'Silver', variant: '44 mm', qty: 2 }] }), { ...ctx, catalogue: variableCatalogue });
+  assert.ok(result.draft, JSON.stringify(result.errors));
+  assert.equal(result.draft.subtotal, 11000);
+  assert.equal(result.draft.items[0].unitPrice, 5500);
+});
+
+test('variable product with missing or unknown selected option is rejected, not repriced at base price', () => {
+  const variableCatalogue = {
+    getProductById: id => id === 78 ? { id: 78, name: 'Variable fragrance', category: 'Scents', available: true, colors: ['Default'], variationsEnabled: true, price: 5000, salePrice: 4500, variants: [{ name: '100 ml', regularPrice: 5000, salePrice: 4800 }] } : null
+  };
+  const missing = buildOrder(base({ items: [{ id: 78, color: 'Default', qty: 1 }] }), { ...ctx, catalogue: variableCatalogue });
+  const unknown = buildOrder(base({ items: [{ id: 78, color: 'Default', variant: '50 ml', qty: 1 }] }), { ...ctx, catalogue: variableCatalogue });
+  assert.ok(missing.errors && missing.errors.items);
+  assert.ok(unknown.errors && unknown.errors.items);
+});
+
+
+test('explicitly enabled but unconfigured variation product is rejected by the server', () => {
+  const brokenCatalogue = {
+    getProductById: id => id === 79 ? { id: 79, name: 'Broken options item', available: true, colors: ['Default'], variationsEnabled: true, price: 2500, salePrice: 2200, variants: [] } : null
+  };
+  const result = buildOrder(base({ items: [{ id: 79, color: 'Default', qty: 1 }] }), { ...ctx, catalogue: brokenCatalogue });
+  assert.ok(result.errors && result.errors.items);
+});
+
+test('selected variant without its own price is rejected instead of using the product base price', () => {
+  const brokenCatalogue = {
+    getProductById: id => id === 80 ? { id: 80, name: 'Unpriced option item', available: true, colors: ['Default'], variationsEnabled: true, price: 2500, salePrice: 2200, variants: [{ name: 'Large' }] } : null
+  };
+  const result = buildOrder(base({ items: [{ id: 80, color: 'Default', variant: 'Large', qty: 1 }] }), { ...ctx, catalogue: brokenCatalogue });
+  assert.ok(result.errors && result.errors.items);
 });
