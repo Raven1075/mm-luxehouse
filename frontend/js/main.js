@@ -220,7 +220,7 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
     const q = input.value.trim(); if (q.length < 2) { close(); return; }
     box.hidden = false; box.innerHTML = '<p class="search-loading">Searching…</p>';
     try { const response = await fetch(`/api/catalogue/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' }); const body = await response.json(); results = response.ok && Array.isArray(body.products) ? body.products : []; draw(); }
-    catch { results = []; box.innerHTML = '<p class="search-empty">We can’t load search results right now. Please try again shortly.</p>'; }
+    catch { results = []; box.innerHTML = '<p class="search-empty">Search is temporarily unavailable.</p>'; }
   };
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(fetchResults, 250); });
   input.addEventListener('keydown', event => {

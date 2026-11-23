@@ -32,6 +32,8 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   next();
 });
+// Preserve the exact raw bytes for Paystack webhook signature verification.
+app.use('/api/payments/paystack/webhook', express.raw({ type: 'application/json', limit: '100kb' }));
 app.use(express.json({ limit: '50kb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -40,7 +42,34 @@ const requireDatabase = (req, res, next) => mongoose.connection.readyState === 1
 app.get('/favicon.ico', (req, res) => res.sendFile(logoPath));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'M&M Luxe House', database: mongoose.connection.readyState === 1 ? 'connected' : 'unavailable', cache: process.env.REDIS_URL ? 'redis-configured' : 'disabled' }));
 app.use('/api/delivery', requireDatabase, require('./routes/delivery'));
-app.use('/api/orders', requireDatabase, require('./routes/orders'));
+const ordersRouter = require('./routes/orders');
+app.use('/api/orders', requireDatabase, ordersRouter);
+
+// Paystack notifies the backend directly when a payment succeeds. Never trust
+// an unsigned webhook or mark an order paid from a browser redirect alone.
+app.post('/api/payments/paystack/webhook', requireDatabase, async (req, res) => {
+  try {
+    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+    const signature = req.get('Paystack-Signature') || req.get('X-Paystack-Signature') || '';
+    const signingSecret = process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY || '';
+    if (!signingSecret || !signature) return res.status(401).send('Invalid signature');
+    const expected = require('node:crypto').createHmac('sha512', signingSecret).update(rawBody).digest('hex');
+    const supplied = Buffer.from(signature, 'hex');
+    const calculated = Buffer.from(expected, 'hex');
+    if (supplied.length !== calculated.length || !require('node:crypto').timingSafeEqual(supplied, calculated)) {
+      return res.status(401).send('Invalid signature');
+    }
+    const event = JSON.parse(rawBody.toString('utf8'));
+    if (event.event === 'charge.success' && event.data && event.data.reference) {
+      const result = await ordersRouter.markPaystackPaid(event.data.reference, event.data);
+      if (!result) return res.status(503).send('Order not found yet');
+    }
+    return res.sendStatus(200);
+  } catch (error) {
+    console.error('Paystack webhook could not be processed:', error.message);
+    return res.sendStatus(500);
+  }
+});
 app.use('/api/catalogue', requireDatabase, require('./routes/catalogue'));
 
 // WhatsApp/social preview endpoint. Social crawlers do not execute the storefront

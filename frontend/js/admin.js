@@ -9,7 +9,7 @@
   async function api(path, method = 'GET', body) {
     const response = await fetch(`/api/admin${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) { const message = response.status === 401 ? 'Your sign-in has expired. Please reconnect and try again.' : response.status === 403 ? 'You don’t have permission to make this change.' : response.status >= 500 ? 'We couldn’t complete that action just now. Please try again.' : (data.message || 'Please check your details and try again.'); throw new Error(message); }
+    if (!response.ok) throw new Error(data.message || 'Request failed');
     return data;
   }
   const num = value => (value === '' || value === null || value === undefined ? null : Number(value));
@@ -36,7 +36,7 @@
       const [locs, settings, orders] = await Promise.all([api('/locations'), api('/settings'), api('/orders')]);
       locations = locs.locations; renderLocations(); fillSettings(settings.settings); renderOrders(orders.orders);
       $('#adminApp').hidden = false; say('Connected.');
-    } catch (error) { $('#adminApp').hidden = true; say(error.message || 'We couldn’t load the delivery settings. Please try again.', true); }
+    } catch (error) { $('#adminApp').hidden = true; say(error.message, true); }
   }
 
   function fillSettings(s) { $('#stParcel').value = s.parcelFee ?? ''; $('#stAccuracy').value = s.gpsMaxAccuracyM; $('#stRadius').value = s.gpsDefaultRadiusKm; $('#stGps').checked = !!s.gpsMatchingEnabled; }

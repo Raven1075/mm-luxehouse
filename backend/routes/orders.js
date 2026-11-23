@@ -12,6 +12,48 @@ const { invalidateStorefrontCatalogue } = require('../services/cache');
 
 const router = express.Router();
 
+async function paystackRequest(endpoint, options = {}) {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) throw Object.assign(new Error('Online payments are not configured yet.'), { status: 503 });
+  const response = await fetch(`https://api.paystack.co${endpoint}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${secret}`,
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.status !== true) {
+    throw Object.assign(new Error(payload.message || 'Paystack could not start the payment. Please try again.'), { status: 502 });
+  }
+  return payload.data;
+}
+
+async function verifyPaystackPayment(reference) {
+  const data = await paystackRequest(`/transaction/verify/${encodeURIComponent(reference)}`, { method: 'GET' });
+  return data;
+}
+
+async function markPaystackPaid(reference, data) {
+  const order = await Order.findOne({ 'payment.reference': reference, 'payment.method': 'paystack' });
+  if (!order) return null;
+  const expectedAmount = Math.round(Number(order.total) * 100);
+  if (data.status !== 'success' || data.currency !== 'KES' || Number(data.amount) !== expectedAmount) {
+    return { order, verified: false };
+  }
+  if (data.customer && data.customer.email && order.customer.email && data.customer.email.toLowerCase() !== order.customer.email.toLowerCase()) {
+    return { order, verified: false };
+  }
+  if (order.payment.status !== 'paid') {
+    order.payment.status = 'paid';
+    order.payment.channel = data.channel || '';
+    order.payment.paidAt = data.paid_at ? new Date(data.paid_at) : new Date();
+    await order.save();
+  }
+  return { order, verified: true };
+}
+
 // Small in-memory limiter: 12 order attempts per IP per 10 minutes.
 const hits = new Map();
 function limiter(req, res, next) {
@@ -42,6 +84,9 @@ router.post('/', limiter, async (req, res, next) => {
     const result = buildOrder(req.body, { catalogue, locations, gpsMatch });
     if (result.errors) return res.status(400).json({ error: 'invalid_order', errors: result.errors });
     if (result.priceChanged) return res.status(409).json({ error: 'price_changed', message: 'Prices or the delivery fee changed. Please review your order total.', quote: result.quote });
+    if (result.draft.payment.method === 'paystack' && (!process.env.PAYSTACK_SECRET_KEY || !process.env.PAYSTACK_PUBLIC_KEY)) {
+      return res.status(503).json({ message: 'Online card and M-Pesa checkout is being set up. Please choose M-Pesa for now.' });
+    }
 
     const customer = await findOrCreateCustomer(result.draft.customer);
     const reserved = await reserveInventory(result.draft.items);
@@ -50,12 +95,38 @@ router.post('/', limiter, async (req, res, next) => {
     try {
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
-          const order = await Order.create({ ...result.draft, customerId: customer._id, orderNumber: newOrderNumber() });
+          const orderNumber = newOrderNumber();
+          let paystack = null;
+          const paymentReference = result.draft.payment.method === 'paystack'
+            ? `MMLUXE-${Date.now()}-${crypto.randomBytes(5).toString('hex')}` : null;
+          if (paymentReference) {
+            paystack = await paystackRequest('/transaction/initialize', {
+              method: 'POST',
+              body: JSON.stringify({
+                email: result.draft.customer.email,
+                amount: String(Math.round(result.draft.total * 100)),
+                currency: 'KES',
+                reference: paymentReference,
+                callback_url: `${(process.env.PUBLIC_APP_URL || `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`).replace(/\/+$/, '')}/checkout.html?paystack=return`,
+                metadata: { orderNumber, shop: 'M&M Luxe House' }
+              })
+            });
+          }
+          const draft = {
+            ...result.draft,
+            customerId: customer._id,
+            orderNumber,
+            ...(paymentReference ? { payment: { ...result.draft.payment, reference: paymentReference, currency: 'KES' } } : {})
+          };
+          const order = await Order.create(draft);
           orderCreated = true;
           await invalidateStorefrontCatalogue();
           await recordCustomerOrder(customer._id, order.total);
           const { _id, __v, ...plain } = order.toObject();
-          return res.status(201).json({ order: plain });
+          return res.status(201).json({
+            order: plain,
+            ...(paystack ? { payment: { authorizationUrl: paystack.authorization_url, publicKey: process.env.PAYSTACK_PUBLIC_KEY } } : {})
+          });
         } catch (error) {
           if (error.code !== 11000) throw error;
         }
@@ -68,4 +139,17 @@ router.post('/', limiter, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.post('/paystack/verify', async (req, res, next) => {
+  try {
+    const reference = typeof req.body.reference === 'string' ? req.body.reference.trim() : '';
+    if (!reference || reference.length > 120) return res.status(400).json({ message: 'We couldn’t identify that payment. Please contact the shop for help.' });
+    const data = await verifyPaystackPayment(reference);
+    const result = await markPaystackPaid(reference, data);
+    if (!result) return res.status(404).json({ message: 'We couldn’t find an order for that payment. Please contact the shop.' });
+    const { _id, __v, ...order } = result.order.toObject();
+    return res.json({ order, verified: result.verified });
+  } catch (error) { next(error); }
+});
+
 module.exports = router;
+module.exports.markPaystackPaid = markPaystackPaid;

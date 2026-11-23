@@ -32,13 +32,29 @@ test('excluded places never get a Nairobi fee and cannot pay on delivery', () =>
 test('parcel destinations: 135 towns, courier only, M-Pesa in advance, KSh 300 courier fee', () => {
   const parcel = records.filter(r => r.zone === 'parcel');
   assert.strictEqual(parcel.length, 135);
-  parcel.forEach(r => { assert.strictEqual(r.deliveryType, 'parcel'); assert.strictEqual(resolveFee(r, settings), 300); assert.deepStrictEqual(allowedPayments(publicLocation(r, settings)), ['mpesa']); });
+  parcel.forEach(r => { assert.strictEqual(r.deliveryType, 'parcel'); assert.strictEqual(resolveFee(r, settings), 300); assert.deepStrictEqual(allowedPayments(publicLocation(r, settings)), ['mpesa', 'paystack']); });
   assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: 800 }), 800);
   assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: null }), null);
 });
 
 test('Nairobi direct zones allow pay on delivery and M-Pesa', () => {
-  assert.deepStrictEqual(allowedPayments(locations.get(by('Kilimani').slug)), ['pod', 'mpesa']);
+  assert.deepStrictEqual(allowedPayments(locations.get(by('Kilimani').slug)), ['pod', 'mpesa', 'paystack']);
+});
+
+test('Paystack is available only when the delivery fee is known', () => {
+  const parcel = locations.get(by('Mombasa').slug);
+  assert.ok(allowedPayments(parcel).includes('paystack'));
+  assert.ok(!allowedPayments(null).includes('paystack'));
+  assert.ok(!allowedPayments({ deliveryType: 'manual_review', fee: null }).includes('paystack'));
+});
+
+test('Paystack checkout requires a customer email address', () => {
+  const missing = buildOrder(base({ paymentMethod: 'paystack', customer: { name: 'Amina Wanjiru', phone: '0712345678', email: '' } }), ctx);
+  assert.ok(missing.errors && missing.errors.email);
+  const valid = buildOrder(base({ paymentMethod: 'paystack', customer: { name: 'Amina Wanjiru', phone: '0712345678', email: 'amina@example.com' } }), ctx);
+  assert.ok(valid.draft, JSON.stringify(valid.errors));
+  assert.equal(valid.draft.payment.method, 'paystack');
+  assert.equal(valid.draft.payment.currency, 'KES');
 });
 
 test('phone normalisation', () => {

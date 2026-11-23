@@ -39,8 +39,12 @@ const schema = new mongoose.Schema({
   total: Number,
   legalAcceptance: { termsVersion: String, privacyVersion: String, acceptedAt: Date },
   payment: {
-    method: { type: String, enum: ['pod', 'mpesa'] },
-    status: { type: String, enum: ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid'] }
+    method: { type: String, enum: ['pod', 'mpesa', 'paystack'] },
+    status: { type: String, enum: ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid', 'failed'] },
+    reference: { type: String, index: true, sparse: true },
+    currency: { type: String, default: 'KES' },
+    channel: String,
+    paidAt: Date
   },
   status: { type: String, enum: ['new', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'], default: 'new' },
   notes: { type: [noteSchema], default: [] },

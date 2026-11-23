@@ -28,6 +28,7 @@ function buildOrder(body, ctx) {
   if (name.length < 2) errors.name = 'Enter your full name.';
   if (!phone) errors.phone = 'Enter a valid Kenyan phone number, for example 0712 345 678.';
   if (email && !EMAIL.test(email)) errors.email = 'Enter a valid email address or leave it blank.';
+  if (b.paymentMethod === 'paystack' && !email) errors.email = 'Enter your email address to pay securely with Paystack.';
 
   // Items, priced from the catalogue
   const lines = new Map();
@@ -120,7 +121,7 @@ function buildOrder(body, ctx) {
       },
       total,
       legalAcceptance: { termsVersion: '2026-11-19', privacyVersion: '2026-11-19', acceptedAt: new Date() },
-      payment: { method: paymentMethod, status: paymentMethod === 'pod' ? 'pay_on_delivery' : feePending ? 'awaiting_delivery_confirmation' : 'pending' }
+      payment: { method: paymentMethod, status: paymentMethod === 'pod' ? 'pay_on_delivery' : feePending ? 'awaiting_delivery_confirmation' : 'pending', ...(paymentMethod === 'paystack' ? { currency: 'KES' } : {}) }
     }
   };
 }

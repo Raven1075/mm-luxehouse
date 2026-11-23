@@ -8,14 +8,21 @@
   const search = $('#locationSearch'), list = $('#locationList'), selectedBox = $('#selectedLocation'), locateStatus = $('#locateStatus'), locateButton = $('#useLocation');
   const paymentBox = $('#paymentOptions'), paymentNote = $('#paymentNote'), formError = $('#formError'), placeButton = $('#placeOrder');
   const state = { locations: [], location: null, source: null, gps: null, payment: null, loadFailed: false, offline: false, submitting: false, active: -1, matches: [], catalogueReady: !storefrontCatalogueLoading };
-  const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa' };
-  const STATUS_LABELS = { pay_on_delivery: 'Due on delivery', pending: 'Awaiting M-Pesa payment', awaiting_delivery_confirmation: 'Awaiting delivery fee confirmation', paid: 'Paid' };
+  const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa', paystack: 'Pay online (Paystack)' };
+  const STATUS_LABELS = { pay_on_delivery: 'Due on delivery', pending: 'Awaiting payment', awaiting_delivery_confirmation: 'Awaiting delivery fee confirmation', paid: 'Paid', failed: 'Payment not completed' };
 
   const feeText = loc => loc.fee === 0 ? 'Free' : typeof loc.fee === 'number' ? formatMoney(loc.fee) : 'Fee to be confirmed';
   const subtotal = () => cartSubtotal();
   const deliveryFee = () => (state.location && typeof state.location.fee === 'number' ? state.location.fee : 0);
   const feePending = () => !state.location || state.location.fee === null;
-  const allowedPayments = () => (state.location && state.location.deliveryType === 'nairobi_direct' && state.location.paymentOnDelivery ? ['pod', 'mpesa'] : ['mpesa']);
+  const allowedPayments = () => {
+    const methods = ['mpesa'];
+    // Paystack charges the full order total, so only offer it when the delivery
+    // fee is already known and the server can calculate the exact amount.
+    if (state.location && typeof state.location.fee === 'number') methods.push('paystack');
+    if (state.location && state.location.deliveryType === 'nairobi_direct' && state.location.paymentOnDelivery) methods.unshift('pod');
+    return methods;
+  };
   const setStatus = (html, tone = '') => { locateStatus.className = `locate-status ${tone}`; locateStatus.innerHTML = html; };
 
   /* ---------- Order summary ---------- */
@@ -69,7 +76,8 @@
     const podReason = !loc ? 'Choose a listed delivery area to pay on delivery.' : loc.deliveryType === 'parcel' ? 'Not available for parcel delivery.' : 'Not available for this destination.';
     const options = [
       ['pod', 'Pay on delivery', 'Pay when your order arrives.'],
-      ['mpesa', 'M-Pesa', 'We’ll send payment details to your phone after you place the order.']
+      ['mpesa', 'M-Pesa', 'We’ll send payment details to your phone after you place the order.'],
+      ['paystack', 'Pay online with Paystack', 'Pay securely by card or M-Pesa. You’ll be redirected to Paystack to complete payment.']
     ];
     paymentBox.innerHTML = options.map(([id, title, text]) => {
       const enabled = allowed.includes(id);
@@ -77,7 +85,8 @@
     }).join('');
     paymentNote.textContent = !loc ? 'Pick your area above for the exact delivery fee. If it isn’t listed, enter your address and we’ll confirm the fee with you.'
       : loc.deliveryType === 'parcel' ? 'Parcel delivery outside Nairobi is paid in advance by M-Pesa.'
-      : loc.deliveryType === 'manual_review' ? 'We’ll confirm delivery with you first. Pay by M-Pesa once the fee is agreed.' : '';
+      : loc.deliveryType === 'manual_review' ? 'We’ll confirm delivery with you first. Pay by M-Pesa once the fee is agreed.'
+      : state.payment === 'paystack' ? 'Your payment is processed securely by Paystack. Your order is confirmed after payment is verified.' : '';
   }
 
   const renderAll = () => { renderSelected(); renderPayments(); renderSummary(); };
@@ -243,6 +252,7 @@
     if (f.name.value.trim().length < 2) errors.name = 'Enter your full name.';
     if (!normalisePhone(f.phone.value)) errors.phone = 'Enter a valid Kenyan phone number, for example 0712 345 678.';
     if (f.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.value.trim())) errors.email = 'Enter a valid email address or leave it blank.';
+    if (state.payment === 'paystack' && !f.email.value.trim()) errors.email = 'Enter your email address to pay securely with Paystack.';
     if (!allowedPayments().includes(state.payment)) errors.payment = 'Choose a payment method.';
     if (!f.termsAccepted.checked) errors.termsAccepted = 'Please accept the Terms & Conditions to place your order.';
     return errors;
@@ -280,7 +290,13 @@
         })
       });
       const data = await response.json().catch(() => ({}));
-      if (response.status === 201) { showConfirmation(data.order); return; }
+      if (response.status === 201) {
+        if (data.payment && data.payment.authorizationUrl) {
+          window.location.assign(data.payment.authorizationUrl);
+          return;
+        }
+        showConfirmation(data.order); return;
+      }
       if (response.status === 400 && data.errors) applyErrors(data.errors);
       else if (response.status === 409 && data.error === 'price_changed') { await loadLocations(); showFormError(`${data.message} The new total is ${formatMoney(data.quote.total)}${data.quote.feePending ? ' plus delivery' : ''}.`); }
       else showFormError(data.message || 'We couldn’t place your order. Please try again.');
@@ -291,8 +307,11 @@
   /* ---------- Confirmation and receipt ---------- */
   const paymentText = order => order.payment.method === 'pod'
     ? `Pay when your order arrives. We’ll call you on ${order.customer.phone} to confirm delivery.`
-    : order.delivery.feePending ? `We’ll contact you on ${order.customer.phone} to confirm the delivery fee. You’ll pay by M-Pesa once it’s agreed.`
-    : `We’ll send M-Pesa payment details to ${order.customer.phone}. Your order is prepared once payment is received.`;
+    : order.payment.method === 'paystack'
+      ? order.payment.status === 'paid' ? 'Your Paystack payment has been confirmed. Thank you for shopping with us.'
+        : 'Your payment is still being confirmed. We’ll update your order as soon as Paystack confirms it. If you need help, contact us on WhatsApp.'
+      : order.delivery.feePending ? `We’ll contact you on ${order.customer.phone} to confirm the delivery fee. You’ll pay by M-Pesa once it’s agreed.`
+      : `We’ll send M-Pesa payment details to ${order.customer.phone}. Your order is prepared once payment is received.`;
 
   function showConfirmation(order) {
     sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
@@ -344,7 +363,7 @@
       if (Array.isArray(window.DELIVERY_FALLBACK)) {
         // Server unreachable: keep search usable with the standard list, but orders need the server.
         state.locations = window.DELIVERY_FALLBACK; state.loadFailed = false; state.offline = true;
-        showFormError('Ordering is temporarily unavailable. Please refresh in a moment or contact us on WhatsApp for help.');
+        showFormError('We can’t reach the ordering server, so these are standard rates and orders can’t be placed yet. Start the server (npm start) and refresh.');
       } else {
         state.loadFailed = true;
         showError('location', 'Delivery areas couldn’t be loaded. Refresh the page, or message us on WhatsApp to order.');
@@ -354,7 +373,30 @@
     renderAll();
   }
 
+  async function handlePaystackReturn(reference) {
+    form.hidden = true; summary.hidden = true; emptyState.hidden = true;
+    confirmation.hidden = false;
+    confirmation.innerHTML = '<p class="eyebrow">PAYMENT CHECK</p><h2>Confirming your payment…</h2><p class="confirm-text">Please wait while we check your payment securely.</p>';
+    try {
+      const response = await fetch('/api/orders/paystack/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.order) { showConfirmation(data.order); return; }
+      throw new Error(data.message || 'We couldn’t confirm the payment yet.');
+    } catch (error) {
+      confirmation.innerHTML = `<p class="eyebrow">PAYMENT CHECK</p><h2>We’re still checking your payment.</h2><p class="confirm-text">${esc(error.message || 'Please try again in a moment. If you have already paid, don’t make another payment. Contact us for help.')}</p><button type="button" class="btn btn-primary" id="retryPaymentCheck">Check payment again</button><a class="card-link" href="https://wa.me/254790056640?text=${encodeURIComponent('Hello M&M Luxe House, please help me confirm my Paystack payment. Reference: ' + reference)}" target="_blank" rel="noopener">Contact us on WhatsApp</a>`;
+      $('#retryPaymentCheck')?.addEventListener('click', () => handlePaystackReturn(reference));
+    }
+  }
+
   function init() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('paystack') === 'return' && params.get('reference')) {
+      void handlePaystackReturn(params.get('reference'));
+      return;
+    }
     const desktop = window.matchMedia('(min-width: 901px)');
     const details = summary.querySelector('details');
     const syncSummary = () => { if (desktop.matches) details.open = true; };

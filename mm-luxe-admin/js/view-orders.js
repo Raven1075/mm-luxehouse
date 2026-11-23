@@ -114,7 +114,7 @@
     function paymentCard() {
       const payment = order.payment;
       const head = [h('h3', null, 'Payment'), h('div', { class: 'mb' }, MM.paymentBadge(payment.status))];
-      const method = h('dl', { class: 'kv' }, h('dt', null, 'Method'), h('dd', null, payment.method === 'mpesa' ? 'M-Pesa' : 'Pay on delivery'));
+      const method = h('dl', { class: 'kv' }, h('dt', null, 'Method'), h('dd', null, payment.method === 'mpesa' ? 'M-Pesa' : payment.method === 'paystack' ? 'Paystack' : 'Pay on delivery'));
       if (payment.status === 'paid') {
         method.append(h('dt', null, 'Confirmed'), h('dd', null, `${MM.when(payment.paidAt)}${payment.confirmedByName ? ` by ${payment.confirmedByName}` : ''}`));
         if (payment.reference) method.append(h('dt', null, 'Reference'), h('dd', { class: 'mono' }, payment.reference));
@@ -126,7 +126,7 @@
       const reference = h('input', { type: 'text', maxlength: '20', placeholder: 'e.g. SBK4X9Q2AB', 'aria-label': 'M-Pesa reference' });
       const blocks = [head, method];
       if (reason) blocks.push(h('p', { class: 'muted small mt' }, reason));
-      else if (canManage) {
+      else if (canManage && payment.method !== 'paystack') {
         blocks.push(h('div', { class: 'mt' }));
         if (payment.method === 'mpesa') blocks.push(ui.field({ label: 'M-Pesa reference (optional)', control: reference, hint: '6 to 20 letters or digits from the M-Pesa confirmation message.' }));
         blocks.push(h('button', { class: 'btn block', type: 'button', onclick: async () => {
