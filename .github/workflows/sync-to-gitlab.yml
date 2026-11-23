@@ -1,0 +1,30 @@
+name: Sync MM Luxe House to GitLab
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout GitHub repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Synchronise with GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          AUTH=$(printf 'oauth2:%s' "$GITLAB_TOKEN" | base64 -w0)
+
+          git -c http.extraheader="Authorization: Basic $AUTH" \
+            push https://gitlab.com/malcomm1075/mm-luxehouse.git --all
+
+          git -c http.extraheader="Authorization: Basic $AUTH" \
+            push https://gitlab.com/malcomm1075/mm-luxehouse.git --tags
