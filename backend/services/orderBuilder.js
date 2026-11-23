@@ -57,8 +57,7 @@ function buildOrder(body, ctx) {
       errors.items = `The price for ${product.name} is invalid. Please contact the shop.`; return;
     }
     const key = `${product.id}|${color}|${variantName}`;
-    const unitCost = Number(variant?._costPrice ?? product._costPrice);
-    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, variant: variantName || 'Standard', unitPrice, ...(Number.isFinite(unitCost) && unitCost >= 0 ? { unitCost } : {}), qty: 0 };
+    const line = lines.get(key) || { productId: product.id, name: product.name, category: product.category, color, variant: variantName || 'Standard', unitPrice, qty: 0 };
     line.qty = Math.min(20, line.qty + qty);
     lines.set(key, line);
   });

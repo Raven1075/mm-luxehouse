@@ -322,7 +322,7 @@ router.get('/reports/sales', requirePermission('reports:read'), async (req, res,
     const orders = await Order.find(filter).select('createdAt total status payment items delivery subtotal').lean();
     const totals = { sales: 0, orders: orders.length, items: 0, average: 0, deliveryFees: 0, productSales: 0 };
     for (const order of orders) {
-      totals.sales += Number(order.subtotal) || 0;
+      totals.sales += Number(order.total) || 0;
       totals.items += (order.items || []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
       totals.deliveryFees += Number(order.delivery && order.delivery.fee) || 0;
       totals.productSales += (Number(order.subtotal) || 0);
@@ -341,7 +341,7 @@ router.get('/reports/sales', requirePermission('reports:read'), async (req, res,
       }
       if (!seen.has(key)) seen.set(key, { date: key, sales: 0, orders: 0, items: 0, deliveryFees: 0 });
       const row = seen.get(key);
-      row.sales += Number(order.subtotal) || 0;
+      row.sales += Number(order.total) || 0;
       row.orders += 1;
       row.items += (order.items || []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
       row.deliveryFees += Number(order.delivery && order.delivery.fee) || 0;
@@ -353,11 +353,11 @@ router.get('/reports/sales', requirePermission('reports:read'), async (req, res,
     for (const order of orders) {
       byStatus[order.status] = byStatus[order.status] || { orders: 0, value: 0 };
       byStatus[order.status].orders += 1;
-      byStatus[order.status].value += Number(order.subtotal) || 0;
+      byStatus[order.status].value += Number(order.total) || 0;
       const key = order.payment && order.payment.status ? order.payment.status : 'pending';
       byPayment[key] = byPayment[key] || { method: order.payment && order.payment.method ? order.payment.method : 'pod', status: key, orders: 0, sales: 0 };
       byPayment[key].orders += 1;
-      byPayment[key].sales += Number(order.subtotal) || 0;
+      byPayment[key].sales += Number(order.total) || 0;
     }
 
     res.json({ totals, series, byStatus, byPayment: Object.values(byPayment) });
@@ -380,18 +380,15 @@ router.get('/reports/products', requirePermission('reports:read'), async (req, r
     for (const order of orders) {
       for (const item of order.items || []) {
         const key = String(item.productId || item.name);
-        const entry = map.get(key) || { name: item.name || 'Product', category: item.category || '', units: 0, orders: 0, revenue: 0, cost: 0, profit: 0, costRecordedUnits: 0 };
+        const entry = map.get(key) || { name: item.name || 'Product', category: item.category || '', units: 0, orders: 0, revenue: 0 };
         entry.units += Number(item.qty) || 0;
         entry.orders += 1;
         entry.revenue += Number(item.lineTotal) || 0;
-        if (Number.isFinite(Number(item.unitCost)) && item.unitCost !== null && item.unitCost !== undefined) { const lineCost = Number(item.unitCost) * (Number(item.qty) || 0); entry.cost += lineCost; entry.profit += (Number(item.lineTotal) || 0) - lineCost; entry.costRecordedUnits += Number(item.qty) || 0; }
         map.set(key, entry);
       }
     }
-    const allProducts = [...map.values()].sort((a, b) => b.revenue - a.revenue);
-    const sum = field => allProducts.reduce((total, row) => total + row[field], 0);
-    const products = allProducts.slice(0, 10);
-    res.json({ products, totals: { revenue: sum('revenue'), cost: sum('cost'), profit: sum('profit'), units: sum('units'), costRecordedUnits: sum('costRecordedUnits'), products: allProducts.length } });
+    const products = [...map.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 10);
+    res.json({ products, totals: { revenue: products.reduce((sum, row) => sum + row.revenue, 0), units: products.reduce((sum, row) => sum + row.units, 0) } });
   } catch (error) { next(error); }
 });
 

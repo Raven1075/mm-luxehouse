@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const itemSchema = new mongoose.Schema({
   productId: Number, name: String, category: String, color: String, variant: String, model: String,
-  unitPrice: Number, unitCost: Number, qty: Number, lineTotal: Number
+  unitPrice: Number, qty: Number, lineTotal: Number
 }, { _id: false });
 
 const noteSchema = new mongoose.Schema({
