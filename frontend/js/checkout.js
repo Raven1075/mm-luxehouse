@@ -7,7 +7,7 @@
   const form = $('#checkoutForm'), summary = $('#checkoutSummary'), emptyState = $('#checkoutEmpty'), confirmation = $('#confirmation'), receipt = $('#receipt');
   const search = $('#locationSearch'), list = $('#locationList'), selectedBox = $('#selectedLocation'), locateStatus = $('#locateStatus'), locateButton = $('#useLocation');
   const paymentBox = $('#paymentOptions'), paymentNote = $('#paymentNote'), formError = $('#formError'), placeButton = $('#placeOrder');
-  const state = { locations: [], location: null, source: null, gps: null, payment: null, loadFailed: false, offline: false, submitting: false, active: -1, matches: [] };
+  const state = { locations: [], location: null, source: null, gps: null, payment: null, loadFailed: false, offline: false, submitting: false, active: -1, matches: [], catalogueReady: !storefrontCatalogueLoading };
   const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa' };
   const STATUS_LABELS = { pay_on_delivery: 'Due on delivery', pending: 'Awaiting M-Pesa payment', awaiting_delivery_confirmation: 'Awaiting delivery fee confirmation', paid: 'Paid' };
 
@@ -20,6 +20,17 @@
 
   /* ---------- Order summary ---------- */
   function renderSummary() {
+    // products.js fetches the live catalogue asynchronously. Until it finishes,
+    // an empty product array means 'still loading', not 'product unavailable'.
+    if (!state.catalogueReady) {
+      $('#summaryItems').innerHTML = '<p class="checkout-summary-loading" role="status">Checking your bag…</p>';
+      $('#sumSubtotal').textContent = 'Checking…';
+      $('#sumDelivery').textContent = !state.location ? 'Choose a location' : state.location.fee === 0 ? 'Free' : feePending() ? 'To be confirmed' : formatMoney(state.location.fee);
+      $('#sumTotal').textContent = 'Checking bag…';
+      document.querySelectorAll('[data-summary-total]').forEach(el => { el.textContent = 'Checking bag…'; });
+      placeButton.disabled = true;
+      return;
+    }
     const resolved = cart.map(item => ({ source: item, result: resolveCartItem(item, getProductById) }));
     const invalid = resolved.filter(row => !row.result.valid);
     const validLines = resolved.filter(row => row.result.valid).map(row => row.result);
@@ -249,6 +260,7 @@
     event.preventDefault();
     if (state.submitting) return;
     clearAllErrors();
+    if (!state.catalogueReady) { showFormError('Please wait while we check your bag, then try again.'); return; }
     const cartChecks = cart.map(item => resolveCartItem(item, getProductById));
     if (!cart.length || cartChecks.some(line => !line.valid)) { renderSummary(); showFormError('Your bag contains an item that needs attention. Please correct it before placing your order.'); return; }
     const errors = validate();
@@ -332,7 +344,7 @@
       if (Array.isArray(window.DELIVERY_FALLBACK)) {
         // Server unreachable: keep search usable with the standard list, but orders need the server.
         state.locations = window.DELIVERY_FALLBACK; state.loadFailed = false; state.offline = true;
-        showFormError('We can’t reach the ordering server, so these are standard rates and orders can’t be placed yet. Start the server (npm start) and refresh.');
+        showFormError('Ordering is temporarily unavailable. Please refresh in a moment or contact us on WhatsApp for help.');
       } else {
         state.loadFailed = true;
         showError('location', 'Delivery areas couldn’t be loaded. Refresh the page, or message us on WhatsApp to order.');
@@ -360,6 +372,9 @@
   }
   // The catalogue is fetched asynchronously by products.js. Re-render the
   // summary once it arrives so a saved cart is not validated against an empty list.
-  document.addEventListener('mm-luxe-catalogue-loaded', renderAll);
+  document.addEventListener('mm-luxe-catalogue-loaded', () => {
+    state.catalogueReady = true;
+    renderAll();
+  });
   init();
 })();

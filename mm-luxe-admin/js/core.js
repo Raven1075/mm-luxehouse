@@ -117,7 +117,24 @@
   };
 
   /* ---------- API client ---------- */
-  class ApiError extends Error { constructor(status, message, body) { super(message); this.status = status; this.body = body; } }
+  function customerFriendlyMessage(status, message, context = 'request') {
+    const raw = String(message || '').trim();
+    const technical = /\b(request failed|download failed|image upload failed|cannot reach the server|econn|enotfound|timeout|timed out|mongo|mongoose|redis|database|stack trace|internal server error|\bhttp\s*\d{3}|\bstatus\s*\d{3}|undefined|null reference|not configured|configuration error|cors|networkerror)\b/i.test(raw);
+    if (status === 0 || /cannot reach|networkerror|econn|enotfound/i.test(raw)) return 'We couldn’t connect. Check your internet connection and try again.';
+    if (status === 401) return 'Your sign-in has expired. Please sign in again.';
+    if (status === 403) return 'You don’t have permission to do that. Contact the account administrator if you need access.';
+    if (status === 404) return 'We couldn’t find what you were looking for. Refresh the page and try again.';
+    if (status === 409) return raw && !technical ? raw : 'This change conflicts with the latest information. Refresh the page and try again.';
+    if (status === 429) return 'There have been too many attempts. Please wait a moment and try again.';
+    if (status >= 500 || technical) return context === 'upload' ? 'We couldn’t save that image just now. Please try again.' : context === 'download' ? 'We couldn’t prepare your download. Please try again.' : 'Something went wrong while saving your changes. Please try again.';
+    return raw || 'We couldn’t complete that action. Please check your details and try again.';
+  }
+  class ApiError extends Error {
+    constructor(status, message, body, context = 'request') {
+      super(customerFriendlyMessage(status, message, context));
+      this.name = 'ApiError'; this.status = status; this.body = body;
+    }
+  }
   MM.ApiError = ApiError;
   MM.api = async function api(method, path, options = {}) {
     const url = new URL(MM.config.apiBase.replace(/\/$/, '') + path, window.location.href);
@@ -158,7 +175,7 @@
       MM.session.clear();
       if (MM.onSessionEnded) MM.onSessionEnded('Your session has ended. Please sign in again.');
     }
-    if (!response.ok) throw new ApiError(response.status, (data && data.message) || `Image upload failed (${response.status}).`, data);
+    if (!response.ok) throw new ApiError(response.status, (data && data.message) || `Image upload failed (${response.status}).`, data, 'upload');
     return data;
   };
 
@@ -171,7 +188,7 @@
     let response;
     try { response = await fetch(url.toString(), { headers }); } catch { throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.'); }
     if (response.status === 401) { MM.session.clear(); if (MM.onSessionEnded) MM.onSessionEnded('Your session has ended. Please sign in again.'); }
-    if (!response.ok) { let message = `Download failed (${response.status}).`; try { message = (await response.json()).message || message; } catch { /* not JSON */ } throw new ApiError(response.status, message); }
+    if (!response.ok) { let message = `Download failed (${response.status}).`; try { message = (await response.json()).message || message; } catch { /* not JSON */ } throw new ApiError(response.status, message, null, 'download'); }
     const blob = await response.blob();
     const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '');
     const link = document.createElement('a');
@@ -199,7 +216,7 @@
     h('div', { class: 'skeleton-grid' }, [1, 2, 3, 4].map(() => h('div', { class: 'skeleton-stat shimmer' }))),
     h('div', { class: 'skeleton-table' }, [1, 2, 3, 4, 5].map(() => h('div', { class: 'skeleton-row shimmer' }))));
   ui.empty = (title, text) => h('div', { class: 'empty' }, h('h3', null, title), text ? h('p', null, text) : null);
-  ui.errorBox = (error, retry) => h('div', { class: 'card card-pad' }, h('div', { class: 'callout bad' }, error.message || 'Something went wrong.'), retry ? h('p', null, h('button', { class: 'btn', type: 'button', onclick: retry }, 'Try again')) : null);
+  ui.errorBox = (error, retry) => h('div', { class: 'card card-pad' }, h('div', { class: 'callout bad' }, error.message || 'We couldn’t complete that action. Please try again.'), retry ? h('p', null, h('button', { class: 'btn', type: 'button', onclick: retry }, 'Try again')) : null);
 
   ui.field = function field({ label, control, hint, error, id }) {
     const controlId = id || (control && control.id) || `f${Math.random().toString(36).slice(2, 8)}`;

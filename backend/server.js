@@ -42,6 +42,28 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'M&M Luxe Hou
 app.use('/api/delivery', requireDatabase, require('./routes/delivery'));
 app.use('/api/orders', requireDatabase, require('./routes/orders'));
 app.use('/api/catalogue', requireDatabase, require('./routes/catalogue'));
+
+// WhatsApp/social preview endpoint. Social crawlers do not execute the storefront
+// JavaScript, so return product Open Graph tags directly from the database.
+app.get('/share/product/:id', requireDatabase, async (req, res, next) => {
+  try {
+    const Product = require('./models/Product');
+    const legacyId = Number(req.params.id);
+    if (!Number.isSafeInteger(legacyId) || legacyId < 1) return res.status(404).send('Product not found.');
+    const product = await Product.findOne({ shopId: null, legacyId, archived: { $ne: true } }).lean();
+    if (!product) return res.status(404).send('Product not found.');
+    const origin = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
+    const productUrl = `${origin}/product.html?id=${encodeURIComponent(legacyId)}`;
+    const rawImage = (Array.isArray(product.images) && product.images[0]) || product.image || '';
+    const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${origin}/`).href) : `${origin}/assets/images/mm-luxe-house-logo.png`;
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+    const title = `${product.name} | M&M Luxe House`;
+    const description = String(product.description || `Discover ${product.name} at M&M Luxe House.`).replace(/\s+/g, ' ').slice(0, 240);
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="${escapeHtml(productUrl)}"><meta property="og:type" content="product"><meta property="og:site_name" content="M&M Luxe House"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(productUrl)}"><meta property="og:image" content="${escapeHtml(imageUrl)}"><meta property="og:image:alt" content="${escapeHtml(product.name)}"><meta name="twitter:card" content="summary_large_image"><meta http-equiv="refresh" content="0;url=${escapeHtml(productUrl)}"></head><body><p>Opening <a href="${escapeHtml(productUrl)}">${escapeHtml(product.name)}</a> at M&amp;M Luxe House…</p><script>location.replace(${JSON.stringify(productUrl)});</script></body></html>`);
+  } catch (error) { next(error); }
+});
+
 app.use('/api/admin/auth', requireDatabase, require('./routes/auth'));
 app.use('/api/admin/users', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminUsers'));
 app.use('/api/admin/catalogue', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminCatalogue'));

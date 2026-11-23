@@ -148,7 +148,7 @@ function renderHomepageCollections() {
       if (!matching.length) return '';
       const product = matching[0];
       const displayName = /watch/i.test(name) ? 'Timepieces' : name;
-      return `<a class="collection-card" href="products.html?category=${encodeURIComponent(name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / MM LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
+      return `<a class="collection-card" href="products.html?category=${encodeURIComponent(name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
     }).filter(Boolean);
     categoryGrid.innerHTML = cards.length ? cards.join('') : '<p class="collection-empty">New collections are being curated. Please check back soon.</p>';
   }
@@ -220,7 +220,7 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
     const q = input.value.trim(); if (q.length < 2) { close(); return; }
     box.hidden = false; box.innerHTML = '<p class="search-loading">Searching…</p>';
     try { const response = await fetch(`/api/catalogue/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' }); const body = await response.json(); results = response.ok && Array.isArray(body.products) ? body.products : []; draw(); }
-    catch { results = []; box.innerHTML = '<p class="search-empty">Search is temporarily unavailable.</p>'; }
+    catch { results = []; box.innerHTML = '<p class="search-empty">We can’t load search results right now. Please try again shortly.</p>'; }
   };
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(fetchResults, 250); });
   input.addEventListener('keydown', event => {
@@ -233,8 +233,8 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
   input.addEventListener('blur', () => setTimeout(close, 160));
   input.addEventListener('focus', () => { if (input.value.trim().length >= 2) open(); });
 });
-document.querySelectorAll('[data-order-whatsapp]').forEach(button => button.addEventListener('click', () => { if (!cart.length) { showToast('Your bag is empty'); return; } const resolved = cart.map(item => resolveCartItem(item, getProductById)); if (resolved.some(line => !line.valid)) { showToast('Please review the items in your bag before ordering'); return; } const lines = resolved.map(line => `${line.item.qty}× ${line.product.name}${line.item.variant ? ` (${line.item.variant})` : ''} · ${formatMoney(line.lineTotal)}`); const message = encodeURIComponent(`Hello MM Luxe House! I'm interested in the items in my shopping cart. Could you please assist me with placing my order?\n\n${lines.join('\n')}\n\nCart total: ${formatMoney(cartSubtotal())}`); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
-document.querySelectorAll('.whatsapp-float').forEach(link => link.addEventListener('click', event => { event.preventDefault(); const message = encodeURIComponent("Hello MM Luxe House! I'd like to make an enquiry about your products. Could you please assist me?"); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
+document.querySelectorAll('[data-order-whatsapp]').forEach(button => button.addEventListener('click', () => { if (!cart.length) { showToast('Your bag is empty'); return; } const resolved = cart.map(item => resolveCartItem(item, getProductById)); if (resolved.some(line => !line.valid)) { showToast('Please review the items in your bag before ordering'); return; } const lines = resolved.map(line => `${line.item.qty}× ${line.product.name}${line.item.variant ? ` (${line.item.variant})` : ''} · ${formatMoney(line.lineTotal)}`); const message = encodeURIComponent(`Hello M&M Luxe House! I'm interested in the items in my shopping cart. Could you please assist me with placing my order?\n\n${lines.join('\n')}\n\nCart total: ${formatMoney(cartSubtotal())}`); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
+document.querySelectorAll('.whatsapp-float').forEach(link => link.addEventListener('click', event => { event.preventDefault(); const message = encodeURIComponent("Hello M&M Luxe House! I'd like to make an enquiry about your products. Could you please assist me?"); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
 
 document.addEventListener('mm-luxe-catalogue-loaded', () => {
   // Keep old/unresolvable rows visible for customer review; never silently drop them.

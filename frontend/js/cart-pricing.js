@@ -54,7 +54,7 @@
     const selectedName = String(item.variant ?? item.model ?? '').trim();
     let variant = null;
     if (variations) {
-      if (!productVariants(product).length) return { valid: false, reason: `${product.name}: purchase options are not configured. Please contact the shop.` };
+      if (!productVariants(product).length) return { valid: false, reason: `${product.name}: purchase options are temporarily unavailable. Please contact the shop for help.` };
       variant = variantFor(product, selectedName);
       if (!variant) return { valid: false, reason: `${product.name}: choose a valid purchase option again.` };
     }

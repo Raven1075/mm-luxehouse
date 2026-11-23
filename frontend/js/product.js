@@ -60,17 +60,15 @@ function descriptionWithoutLegacyKeyFeatures(value) {
 
 function getProductDetailAction(product, selectedColor, selectedVariant, imageSource) {
   const option = selectedVariant ? ` and would like to know more about the ${selectedVariant}` : '';
-  const page = new URL(`${window.location.pathname}?id=${encodeURIComponent(product.id)}`, window.location.origin).href;
-  const image = imageSource ? new URL(imageSource, document.baseURI).href : (product.image ? new URL(product.image, document.baseURI).href : '');
+  const page = new URL(`/share/product/${encodeURIComponent(product.id)}`, window.location.origin).href;
   const details = [
-    `Hello MM Luxe House! I'm interested in ${product.name}${option}. Could you please share more details and confirm its availability?`,
+    `Hello M&M Luxe House! I'm interested in ${product.name}${option}. Please confirm availability.`,
     `Colour: ${selectedColor || 'Not specified'}`,
     `Price: ${formatMoney(selectedVariant ? selectedVariant.salePrice : product.salePrice)}`,
-    `View product: ${page}`,
-    image ? `Product image: ${image}` : ''
-  ].filter(Boolean).join('\n\n');
-  // Include both the product page and direct image URL so the customer and shop
-  // can identify the exact item even when WhatsApp does not generate a link card.
+    `Product details and photo: ${page}`
+  ].join('\n\n');
+  // The share URL returns server-rendered Open Graph metadata so WhatsApp can
+  // build a product-image preview, then redirects customers to the product page.
   return `https://wa.me/254790056640?text=${encodeURIComponent(details)}`;
 }
 
@@ -117,7 +115,7 @@ function renderProductPage() {
     .filter((label, index, all) => all.findIndex(item => item.toLowerCase() === label.toLowerCase()) === index);
   const promotionalMarkup = productLabels.length ? `<div class="product-labels detail-product-labels" aria-label="Product labels">${productLabels.map(label => `<span class="product-label">${escapeDescription(label)}</span>`).join('')}</div>` : '';
   const optionMarkup = detailProduct.variationsEnabled ? `<div class="option-group"><div class="option-label"><span>Option</span><span id="selectedVariant">${selectedVariant?.name || 'Choose an option'}</span></div><div class="option-buttons" id="variantOptions">${detailProduct.variants.map(variant => `<button class="option-button ${selectedVariant?.id === variant.id ? 'selected' : ''}" data-variant="${variant.name}">${variant.name}${variant.salePrice !== detailProduct.salePrice ? ` · ${formatMoney(variant.salePrice)}` : ''}</button>`).join('')}</div></div>` : '';
-  productPage.innerHTML = `<div class="breadcrumbs"><a href="index.html">Home</a> / <a href="products.html">Shop</a> / ${detailProduct.category} / ${detailProduct.name}</div><section class="product-detail"><div class="product-detail-media"><img id="heroProductImage" src="${initialImage}" alt="${detailProduct.name}" fetchpriority="high" decoding="async"><div class="product-gallery">${images.map((image, index) => `<button type="button" class="gallery-thumb ${image === initialImage ? 'selected' : ''}" data-image-index="${index}" aria-label="View product image ${index + 1}"><img src="${image}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div></div><div class="product-detail-info"><p class="eyebrow">THE MM LUXE EDIT</p>${promotionalMarkup}<h1>${detailProduct.name}</h1><p class="detail-price" id="detailPrice">${priceMarkup(selectedVariant || detailProduct)}</p>${attributeMarkup}${hasColourOptions ? `<div class="option-group"><div class="option-label"><span>Colour</span><span id="selectedColor">${selectedColor}</span></div><div class="option-buttons" id="colorOptions">${detailProduct.colors.map((color, index) => { const colorImage = detailProduct.colorImages?.[color]; return `<button class="option-button color-option ${index === 0 ? 'selected' : ''}" data-color="${color}">${colorImage ? `<img src="${colorImage}" alt="" loading="lazy" decoding="async">` : ''}<span>${color}</span></button>`; }).join('')}</div></div>` : ''}${optionMarkup}<div class="detail-actions">${detailProduct.available ? `<button class="btn btn-primary detail-add" id="detailAdd">Add to bag <span>↗</span></button><button class="btn btn-primary" data-buy-now>Buy now <span>↗</span></button>` : '<button class="btn btn-outline detail-add" disabled>Coming soon</button>'}<a class="btn btn-primary" data-enquire-whatsapp href="${getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, initialImage)}" target="_blank" rel="noopener">Enquire on WhatsApp <span>↗</span></a></div></div></section><section class="product-description-section"><div class="product-description-copy">${featureMarkup}<p class="eyebrow">PRODUCT DESCRIPTION</p><div class="detail-description">${formatDescription(descriptionForDisplay)}</div></div><div class="product-assurance"><div><strong>Curated quality</strong>Selected with your everyday in mind.</div><div><strong>Easy ordering</strong>Confirm your order directly on WhatsApp.</div><div><strong>Kenya-wide delivery</strong>Delivery details are confirmed with you.</div></div></section><section class="related-section"><div class="section-heading"><div><p class="eyebrow">YOU MAY ALSO LIKE</p><h2>More for <em>your edit.</em></h2></div></div><div class="product-grid">${relatedProducts.map(productCard).join('')}</div></section>`;
+  productPage.innerHTML = `<div class="breadcrumbs"><a href="index.html">Home</a> / <a href="products.html">Shop</a> / ${detailProduct.category} / ${detailProduct.name}</div><section class="product-detail"><div class="product-detail-media"><img id="heroProductImage" src="${initialImage}" alt="${detailProduct.name}" fetchpriority="high" decoding="async"><div class="product-gallery">${images.map((image, index) => `<button type="button" class="gallery-thumb ${image === initialImage ? 'selected' : ''}" data-image-index="${index}" aria-label="View product image ${index + 1}"><img src="${image}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div></div><div class="product-detail-info"><p class="eyebrow">THE M&amp;M LUXE EDIT</p>${promotionalMarkup}<h1>${detailProduct.name}</h1><p class="detail-price" id="detailPrice">${priceMarkup(selectedVariant || detailProduct)}</p>${attributeMarkup}${hasColourOptions ? `<div class="option-group"><div class="option-label"><span>Colour</span><span id="selectedColor">${selectedColor}</span></div><div class="option-buttons" id="colorOptions">${detailProduct.colors.map((color, index) => { const colorImage = detailProduct.colorImages?.[color]; return `<button class="option-button color-option ${index === 0 ? 'selected' : ''}" data-color="${color}">${colorImage ? `<img src="${colorImage}" alt="" loading="lazy" decoding="async">` : ''}<span>${color}</span></button>`; }).join('')}</div></div>` : ''}${optionMarkup}<div class="detail-actions">${detailProduct.available ? `<button class="btn btn-primary detail-add" id="detailAdd">Add to bag <span>↗</span></button><button class="btn btn-primary" data-buy-now>Buy now <span>↗</span></button>` : '<button class="btn btn-outline detail-add" disabled>Coming soon</button>'}<a class="btn btn-primary" data-enquire-whatsapp href="${getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, initialImage)}" target="_blank" rel="noopener">Enquire on WhatsApp <span>↗</span></a></div></div></section><section class="product-description-section"><div class="product-description-copy">${featureMarkup}<p class="eyebrow">PRODUCT DESCRIPTION</p><div class="detail-description">${formatDescription(descriptionForDisplay)}</div></div><div class="product-assurance"><div><strong>Curated quality</strong>Selected with your everyday in mind.</div><div><strong>Easy ordering</strong>Confirm your order directly on WhatsApp.</div><div><strong>Kenya-wide delivery</strong>Delivery details are confirmed with you.</div></div></section><section class="related-section"><div class="section-heading"><div><p class="eyebrow">YOU MAY ALSO LIKE</p><h2>More for <em>your edit.</em></h2></div></div><div class="product-grid">${relatedProducts.map(productCard).join('')}</div></section>`;
   if (videos.length) {
     const videoList = document.createElement('div');
     videoList.className = 'product-videos';
@@ -174,55 +172,27 @@ function renderProductPage() {
   }, { passive: true });
   imageViewer.addEventListener('wheel', event => { if (!imageViewer.classList.contains('is-open')) return; event.preventDefault(); applyImageZoom(imageZoom + (event.deltaY < 0 ? .15 : -.15)); }, { passive: false });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && imageViewer.classList.contains('is-open')) closeImageViewer(); });
-  document.getElementById('colorOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-color]'); if (!button) return; selectedColor = button.dataset.color; document.querySelectorAll('#colorOptions [data-color]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedColor').textContent = selectedColor; const colorImage = detailProduct.colorImages?.[selectedColor]; if (colorImage) { heroImage.src = colorImage; syncViewerImage(); document.querySelectorAll('.gallery-thumb').forEach((thumb, index) => thumb.classList.toggle('selected', images[index] === colorImage)); } const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, heroImage?.currentSrc || heroImage?.src || initialImage); });
+  document.getElementById('colorOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-color]'); if (!button) return; selectedColor = button.dataset.color; document.querySelectorAll('#colorOptions [data-color]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedColor').textContent = selectedColor; const colorImage = detailProduct.colorImages?.[selectedColor]; if (colorImage) { heroImage.src = colorImage; syncViewerImage(); document.querySelectorAll('.gallery-thumb').forEach((thumb, index) => thumb.classList.toggle('selected', images[index] === colorImage)); } });
   document.getElementById('variantOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-variant]'); if (!button) return; selectedVariant = detailProduct.variants.find(variant => variant.name === button.dataset.variant) || null; document.querySelectorAll('#variantOptions [data-variant]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedVariant').textContent = selectedVariant.name; document.getElementById('detailPrice').innerHTML = priceMarkup(selectedVariant); const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant.name, heroImage?.currentSrc || heroImage?.src || initialImage); });
-  document.querySelector('.product-gallery')?.addEventListener('click', event => { const button = event.target.closest('[data-image-index]'); if (!button) return; const image = images[Number(button.dataset.imageIndex)]; heroImage.src = image; syncViewerImage(); document.querySelectorAll('.gallery-thumb').forEach(item => item.classList.toggle('selected', item === button)); const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, image); });
+  document.querySelector('.product-gallery')?.addEventListener('click', event => { const button = event.target.closest('[data-image-index]'); if (!button) return; const image = images[Number(button.dataset.imageIndex)]; heroImage.src = image; syncViewerImage(); document.querySelectorAll('.gallery-thumb').forEach(item => item.classList.toggle('selected', item === button)); });
   document.getElementById('detailAdd')?.addEventListener('click', () => addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' }));
   document.querySelector('[data-buy-now]')?.addEventListener('click', () => {
     if (!detailProduct.available) return;
     if (addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' })) window.location.href = 'checkout.html';
   });
-  document.querySelector('[data-enquire-whatsapp]')?.addEventListener('click', async event => {
-    event.preventDefault();
-    const imageUrl = heroImage?.currentSrc || heroImage?.src || initialImage;
-    const pageUrl = new URL(`${window.location.pathname}?id=${encodeURIComponent(detailProduct.id)}`, window.location.origin).href;
-    const message = [
-      `Hello MM Luxe House! I'm interested in ${detailProduct.name}${selectedVariant?.name ? ` (${selectedVariant.name})` : ''}. Please confirm availability.`,
-      `Colour: ${selectedColor || 'Not specified'}`,
-      `Price: ${formatMoney(selectedVariant ? selectedVariant.salePrice : detailProduct.salePrice)}`,
-      `View product: ${pageUrl}`,
-      `Product image: ${imageUrl ? new URL(imageUrl, document.baseURI).href : 'See product page'}`
-    ].join('\n\n');
-    const imageButton = event.currentTarget;
-    const originalLabel = imageButton.innerHTML;
-    imageButton.setAttribute('aria-busy', 'true');
-    try {
-      // On supported phones, share the actual product photo as an image attachment.
-      // The customer can select WhatsApp from the native share sheet.
-      if (imageUrl && navigator.share && navigator.canShare && window.File) {
-        const imageResponse = await fetch(new URL(imageUrl, document.baseURI).href, { mode: 'cors' });
-        if (imageResponse.ok) {
-          const imageBlob = await imageResponse.blob();
-          if (imageBlob.type.startsWith('image/')) {
-            const safeName = `${String(detailProduct.name || 'product').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}.jpg`;
-            const imageFile = new File([imageBlob], safeName, { type: imageBlob.type });
-            const shareData = { files: [imageFile], title: detailProduct.name, text: message };
-            if (navigator.canShare(shareData)) {
-              await navigator.share(shareData);
-              return;
-            }
-          }
-        }
-      }
-    } catch (error) {
-      if (error?.name === 'AbortError') return;
-      console.warn('Image sharing is unavailable; opening WhatsApp with product details and image link.', error);
-    } finally {
-      imageButton.removeAttribute('aria-busy');
-      imageButton.innerHTML = originalLabel;
-    }
-    window.open(`https://wa.me/254790056640?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
-  });
+  const enquireButton = document.querySelector('[data-enquire-whatsapp]');
+  if (enquireButton) {
+    enquireButton.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, initialImage);
+    enquireButton.target = '_blank';
+    enquireButton.rel = 'noopener noreferrer';
+    enquireButton.addEventListener('click', event => {
+      // Always open the business chat directly; never invoke the Android share sheet.
+      event.preventDefault();
+      const whatsappUrl = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, heroImage?.currentSrc || heroImage?.src || initialImage);
+      window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    });
+  }
+
   if (!detailProduct.variationsEnabled) {
     document.getElementById('variantOptions')?.closest('.option-group')?.remove();
   }
