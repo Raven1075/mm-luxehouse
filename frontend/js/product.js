@@ -146,6 +146,7 @@ function renderProductPage() {
   const closeImageViewer = () => { imageViewer.classList.remove('is-open'); document.body.classList.remove('image-viewer-open'); heroImage.focus(); };
   heroImage.tabIndex = 0; heroImage.setAttribute('role', 'button'); heroImage.setAttribute('aria-label', 'Open product image in full screen'); heroImage.title = 'Tap to zoom and view full screen';
   heroImage.addEventListener('click', openImageViewer);
+  heroImage.addEventListener('load', syncViewerImage);
   heroImage.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openImageViewer(); } });
   imageViewer.querySelector('.image-viewer-close').addEventListener('click', closeImageViewer);
   imageViewer.addEventListener('click', event => { if (event.target === imageViewer) closeImageViewer(); });
@@ -153,6 +154,24 @@ function renderProductPage() {
   imageViewer.querySelector('[data-zoom-out]').addEventListener('click', () => applyImageZoom(imageZoom - .25));
   imageViewer.querySelector('[data-zoom-reset]').addEventListener('click', () => applyImageZoom(1));
   viewerImage.addEventListener('dblclick', () => applyImageZoom(imageZoom === 1 ? 2 : 1));
+  let pinchStartDistance = 0;
+  imageViewer.querySelector('.image-viewer-stage').addEventListener('touchstart', event => {
+    if (event.touches.length === 2) {
+      const [a, b] = event.touches;
+      pinchStartDistance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    }
+  }, { passive: true });
+  imageViewer.querySelector('.image-viewer-stage').addEventListener('touchmove', event => {
+    if (event.touches.length !== 2 || !pinchStartDistance) return;
+    event.preventDefault();
+    const [a, b] = event.touches;
+    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    applyImageZoom(imageZoom * (distance / pinchStartDistance));
+    pinchStartDistance = distance;
+  }, { passive: false });
+  imageViewer.querySelector('.image-viewer-stage').addEventListener('touchend', event => {
+    if (event.touches.length < 2) pinchStartDistance = 0;
+  }, { passive: true });
   imageViewer.addEventListener('wheel', event => { if (!imageViewer.classList.contains('is-open')) return; event.preventDefault(); applyImageZoom(imageZoom + (event.deltaY < 0 ? .15 : -.15)); }, { passive: false });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && imageViewer.classList.contains('is-open')) closeImageViewer(); });
   document.getElementById('colorOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-color]'); if (!button) return; selectedColor = button.dataset.color; document.querySelectorAll('#colorOptions [data-color]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedColor').textContent = selectedColor; const colorImage = detailProduct.colorImages?.[selectedColor]; if (colorImage) { heroImage.src = colorImage; syncViewerImage(); document.querySelectorAll('.gallery-thumb').forEach((thumb, index) => thumb.classList.toggle('selected', images[index] === colorImage)); } const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, heroImage?.currentSrc || heroImage?.src || initialImage); });
@@ -163,9 +182,46 @@ function renderProductPage() {
     if (!detailProduct.available) return;
     if (addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' })) window.location.href = 'checkout.html';
   });
-  document.querySelector('[data-enquire-whatsapp]')?.addEventListener('click', event => {
+  document.querySelector('[data-enquire-whatsapp]')?.addEventListener('click', async event => {
     event.preventDefault();
-    window.open(getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, heroImage?.currentSrc || heroImage?.src || initialImage), '_blank', 'noopener');
+    const imageUrl = heroImage?.currentSrc || heroImage?.src || initialImage;
+    const pageUrl = new URL(`${window.location.pathname}?id=${encodeURIComponent(detailProduct.id)}`, window.location.origin).href;
+    const message = [
+      `Hello MM Luxe House! I'm interested in ${detailProduct.name}${selectedVariant?.name ? ` (${selectedVariant.name})` : ''}. Please confirm availability.`,
+      `Colour: ${selectedColor || 'Not specified'}`,
+      `Price: ${formatMoney(selectedVariant ? selectedVariant.salePrice : detailProduct.salePrice)}`,
+      `View product: ${pageUrl}`,
+      `Product image: ${imageUrl ? new URL(imageUrl, document.baseURI).href : 'See product page'}`
+    ].join('\n\n');
+    const imageButton = event.currentTarget;
+    const originalLabel = imageButton.innerHTML;
+    imageButton.setAttribute('aria-busy', 'true');
+    try {
+      // On supported phones, share the actual product photo as an image attachment.
+      // The customer can select WhatsApp from the native share sheet.
+      if (imageUrl && navigator.share && navigator.canShare && window.File) {
+        const imageResponse = await fetch(new URL(imageUrl, document.baseURI).href, { mode: 'cors' });
+        if (imageResponse.ok) {
+          const imageBlob = await imageResponse.blob();
+          if (imageBlob.type.startsWith('image/')) {
+            const safeName = `${String(detailProduct.name || 'product').replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}.jpg`;
+            const imageFile = new File([imageBlob], safeName, { type: imageBlob.type });
+            const shareData = { files: [imageFile], title: detailProduct.name, text: message };
+            if (navigator.canShare(shareData)) {
+              await navigator.share(shareData);
+              return;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      console.warn('Image sharing is unavailable; opening WhatsApp with product details and image link.', error);
+    } finally {
+      imageButton.removeAttribute('aria-busy');
+      imageButton.innerHTML = originalLabel;
+    }
+    window.open(`https://wa.me/254790056640?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
   });
   if (!detailProduct.variationsEnabled) {
     document.getElementById('variantOptions')?.closest('.option-group')?.remove();
