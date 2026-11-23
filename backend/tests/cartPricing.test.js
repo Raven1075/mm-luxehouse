@@ -59,3 +59,10 @@ test('legacy standard cart option is normalized away without changing the standa
   assert.equal(result.item.variant, '');
   assert.equal(result.unitPrice, 2200);
 });
+
+test('missing product records are handled safely by variation and price helpers', () => {
+  assert.equal(variantFor(undefined, 'Large'), null);
+  assert.equal(variantFor(null, 'Large'), null);
+  assert.equal(Number.isNaN(productPrice(undefined, 'Large')), true);
+  assert.equal(Number.isNaN(productPrice(null)), true);
+});

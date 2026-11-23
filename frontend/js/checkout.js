@@ -323,7 +323,9 @@
     try {
       const response = await fetch('/api/delivery/locations', { cache: 'no-store' });
       if (!response.ok) throw new Error('unavailable');
-      state.locations = (await response.json()).locations;
+      const payload = await response.json();
+      if (!Array.isArray(payload.locations) || payload.locations.length === 0) throw new Error('No delivery locations returned');
+      state.locations = payload.locations;
       state.loadFailed = false; state.offline = false; clearError('location');
       if (state.location) state.location = state.locations.find(l => l.slug === state.location.slug) || null;   // pick up changed fees
     } catch {
@@ -356,5 +358,8 @@
     renderAll();
     loadLocations();
   }
+  // The catalogue is fetched asynchronously by products.js. Re-render the
+  // summary once it arrives so a saved cart is not validated against an empty list.
+  document.addEventListener('mm-luxe-catalogue-loaded', renderAll);
   init();
 })();
