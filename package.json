@@ -18,7 +18,7 @@
     "axios": "^1.21.1",
     "bootstrap": "^5.3.9",
     "dotenv": "^16.6.1",
-    "express": "^4.21.2",
+    "express": "^4.22.3",
     "mongodb": "^7.8.0",
     "mongoose": "^8.9.5",
     "moongose": "^1.0.0",
