@@ -1,7 +1,7 @@
 # M&M Luxe House — Admin
 
 The private administration console for M&M Luxe House. It is a **separate, static application** (plain HTML, CSS and JavaScript, no build step, no runtime dependencies) that talks to the existing M&M Luxe House backend API. It never touches the database directly.
-
+malcomm 1075
 ## What it does today
 Sign-in with individual accounts · Dashboard · Orders (search, filters, status workflow, payment confirmation, notes, timeline) · Products (create, edit, archive, bulk actions) · Categories (reorder, hide, delete) · Inventory (stock levels, reasoned adjustments, full stock history) · Customers (profiles, spend, orders, internal notes) · Delivery (locations, zones, fees, pay-on-delivery, GPS coordinates, comparison with the approved list) · Settings (parcel fee, GPS matching, low-stock threshold) · Reports (sales over time, best sellers, customers, delivery, CSV exports) · Dashboard with period comparison · Team (roles and permissions) · Shops (super admins) · Audit log · Account and password change · light and dark mode · phone, tablet and desktop layouts.
 The interface is feature-complete for the planned scope; remaining work is final polish and deployment.
