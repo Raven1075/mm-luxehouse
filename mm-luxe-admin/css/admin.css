@@ -289,3 +289,7 @@ details.raw pre{margin:8px 0 0;padding:10px;background:var(--surface-2);border-r
 .field .checks>.check:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--surface));color:var(--primary)}
 .custom-label-chip{gap:8px;padding:6px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface)}
 .custom-label-chip .icon-btn{width:auto;height:auto;min-width:24px;padding:3px 6px;border-radius:6px;font-size:11px}
+
+/* Reusable image-library selection state. */
+.product-image-item[aria-pressed="true"],.product-image-item.selected{outline:2px solid var(--accent);border-color:var(--accent);background:var(--surface-2)}
+.product-image-item[aria-pressed="true"]:after{content:'Selected';font-size:12px;font-weight:700;color:var(--accent)}

@@ -56,3 +56,13 @@ Reference coordinates are empty on purpose. To turn matching on: add latitude/lo
 - Checkout requires explicit acceptance of the Terms & Conditions and acknowledgement of the Privacy Policy. The API independently validates this acceptance and records the policy version and timestamp on each order.
 - Before public launch, replace/complete the business identity details in `frontend/legal.html`: legal operator name/status, company or business registration number where applicable, address for service, and a dedicated privacy/contact email. Confirm actual data processors, international data transfers, retention schedule, ODPC registration status, and final return/refund practice with a Kenyan advocate.
 - The legal copy is a project-specific starting draft, not legal advice or a compliance certification.
+
+## Reusable product image library
+
+The admin dashboard now includes an **Image library** page. Configure these variables on the backend service (for example, Render → Environment) before uploading images:
+
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
+
+Uploads are stored in Cloudinary and their secure URLs and metadata are saved in MongoDB. Product creation/editing can select saved library images; newly uploaded product photos are also added to the library automatically. Images referenced by a product cannot be deleted from the library until they are removed from that product. Keep the Cloudinary API secret only in backend environment variables; never add it to frontend files or commit it.

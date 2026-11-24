@@ -96,6 +96,7 @@ app.get('/share/product/:id', requireDatabase, async (req, res, next) => {
 app.use('/api/admin/auth', requireDatabase, require('./routes/auth'));
 app.use('/api/admin/users', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminUsers'));
 app.use('/api/admin/catalogue', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminCatalogue'));
+app.use('/api/admin/images', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminImages'));
 app.use('/api/admin/brands', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminBrands').router);
 app.use('/api/admin/orders', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminOrders'));
 app.use('/api/admin/inventory', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/adminInventory'));

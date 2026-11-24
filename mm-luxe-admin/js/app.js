@@ -61,6 +61,7 @@
       { path: '/orders', text: 'Orders', icon: 'bag', permission: 'orders:read' },
       { path: '/reports', text: 'Reports', icon: 'trend', permission: 'reports:read' },
       { path: '/products', text: 'Products', icon: 'box', permission: 'products:read' },
+      { path: '/images', text: 'Image library', icon: 'layers', permission: 'products:read' },
       { path: '/brands', text: 'Brands', icon: 'layers', permission: 'products:read' },
       { path: '/categories', text: 'Categories', icon: 'layers', permission: 'products:read' },
       { path: '/inventory', text: 'Inventory', icon: 'stock', permission: 'inventory:read' },

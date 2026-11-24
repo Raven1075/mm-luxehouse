@@ -277,6 +277,21 @@ async function optimiseProductImage(file) {
     const dropZone = h('div', { class: 'image-drop-zone', role: 'button', tabindex: '0', onclick: () => fileInput.click(), onkeydown: event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fileInput.click(); } }, ondragover: event => { event.preventDefault(); dropZone.classList.add('dragging'); }, ondragleave: () => dropZone.classList.remove('dragging'), ondrop: event => { event.preventDefault(); dropZone.classList.remove('dragging'); addFiles(event.dataTransfer.files); } }, h('strong', null, 'Drop images here or choose files'), h('span', null, 'JPG, PNG, or WebP · up to 5 MB each · 15 images maximum'));
     fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
     const addImageUrl = h('button', { class: 'btn sm', type: 'button', onclick: () => { const url = imageUrl.value.trim(); if (!/^https:\/\//i.test(url)) return ui.toast('Enter a secure https:// image address.', 'bad'); if (images.length >= 15) return ui.toast('A product can have up to 15 images.', 'bad'); images.push({ url, file: null, previewUrl: null }); imageUrl.value = ''; drawImages(); } }, 'Add image link');
+    const chooseFromLibrary = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
+      try {
+        const result = await MM.api('GET', '/api/admin/images', { query: { page: 1, limit: 60 } });
+        const selected = new Set();
+        const grid = h('div', { class: 'product-image-grid' });
+        const search = h('input', { type: 'search', placeholder: 'Search image names', 'aria-label': 'Search image names' });
+        const draw = list => grid.replaceChildren(...list.map(asset => {
+          const button = h('button', { class: 'product-image-item', type: 'button', 'aria-pressed': 'false', onclick: () => { if (selected.has(asset._id)) selected.delete(asset._id); else selected.add(asset._id); button.classList.toggle('selected', selected.has(asset._id)); button.setAttribute('aria-pressed', String(selected.has(asset._id))); } }, h('img', { src: asset.url, alt: asset.originalName || 'Library image', loading: 'lazy' }), h('span', { class: 'small' }, asset.originalName || 'Image')); return button; }));
+        draw(result.images); search.addEventListener('input', () => { const term = search.value.toLowerCase(); draw(result.images.filter(asset => (asset.originalName || '').toLowerCase().includes(term))); });
+        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, search, grid), actions: [
+          { label: 'Cancel', onClick: close => close() },
+          { label: 'Add selected images', kind: 'primary', onClick: close => { const chosen = result.images.filter(asset => selected.has(asset._id)); for (const asset of chosen) { if (images.length >= 15) break; if (!images.some(item => item.url === asset.url)) images.push({ url: asset.url, file: null, previewUrl: null }); } drawImages(); close(); } }
+        ] });
+      } catch (error) { ui.toast(error.message, 'bad'); }
+    } }, 'Choose from image library');
     for (const color of colorValues) {
       const existingImage = product.colorImages?.[color];
       if (existingImage) colorSelections.set(color, images.find(item => item.url === existingImage));
@@ -326,7 +341,7 @@ async function optimiseProductImage(file) {
         const imageUrls = [];
         for (let index = 0; index < images.length; index++) {
           const item = images[index];
-          if (item.file) { imageStatus.textContent = `Optimising image ${index + 1} of ${images.length}…`; const uploadFile = await optimiseProductImage(item.file); imageStatus.textContent = `Uploading image ${index + 1} of ${images.length}…`; const result = await MM.upload('/api/admin/catalogue/products/images', uploadFile); imageUrls.push(result.image); }
+          if (item.file) { imageStatus.textContent = `Optimising image ${index + 1} of ${images.length}…`; const uploadFile = await optimiseProductImage(item.file); imageStatus.textContent = `Uploading image ${index + 1} of ${images.length}…`; const result = await MM.upload(`/api/admin/images/upload?name=${encodeURIComponent(item.file.name)}`, uploadFile); imageUrls.push(result.image.url); }
           else imageUrls.push(item.url);
         }
         if (!imageUrls.length) throw new Error('Add at least one product image.');
@@ -354,7 +369,7 @@ async function optimiseProductImage(file) {
         ui.field({ label: 'Brand', control: h('div', null, brandPicker, brandOptions), hint: 'Search the active brand collection, or keep an existing brand.' }),
         ui.field({ label: 'Regular price (KSh)', control: price, hint: 'Reference/original price, in whole shillings.' }),
         ui.field({ label: 'Sale price (KSh)', control: salePrice, hint: 'The actual amount charged. Equal to the regular price when there is no offer.' }),
-        h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Product images'), dropZone, fileInput, h('div', { class: 'actions mt' }, imageUrl, addImageUrl), imageStatus, imageGrid),
+        h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Product images'), dropZone, fileInput, h('div', { class: 'actions mt' }, imageUrl, addImageUrl, chooseFromLibrary), imageStatus, imageGrid),
         h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Product videos'), videoInput, chooseVideos, h('span', { class: 'hint' }, 'MP4 or WebM, up to 30 MB each. Up to 3 videos per product.'), videoStatus, videoList),
         h('div', { class: 'full' }, dynamicAttributes),
         h('div', { class: 'full' }, ui.field({ label: 'Key features (optional)', control: keyFeatures, hint: 'Optional. Enter one feature per line.' })),
@@ -398,6 +413,54 @@ async function optimiseProductImage(file) {
       h('div', { class: 'split' }, h('div', { class: 'card card-pad' }, form), h('div', { class: 'stack' }, side)));
   }  MM.route('/products/new', { title: 'New product', permission: 'products:manage', render: productForm });
   MM.route('/products/:id', { title: 'Product', permission: 'products:read', render: productForm });
+
+  /* ---------- reusable image library ---------- */
+  MM.route('/images', { title: 'Image library', permission: 'products:read', async render() {
+    const canManage = MM.session.can('products:manage');
+    const search = h('input', { type: 'search', placeholder: 'Search image names', 'aria-label': 'Search image names' });
+    const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
+    const grid = h('div', { class: 'product-image-grid' });
+    const status = h('p', { class: 'small muted', 'aria-live': 'polite' });
+    let page = 1, images = [], pages = 1;
+    const load = async () => {
+      const result = await MM.api('GET', '/api/admin/images', { query: { page, limit: 48, q: search.value.trim() } });
+      images = result.images; pages = result.pagination.pages || 1;
+      grid.replaceChildren(...images.map(asset => h('article', { class: 'product-image-item' },
+        h('img', { src: asset.url, alt: asset.originalName || 'Library image', loading: 'lazy' }),
+        h('span', { class: 'small' }, asset.originalName || 'Image'),
+        h('span', { class: 'small muted' }, `${asset.width || '—'} × ${asset.height || '—'}`),
+        canManage ? h('button', { class: 'btn sm danger', type: 'button', onclick: async () => {
+          if (!(await ui.confirm({ title: 'Delete this image?', message: 'Images used by products cannot be deleted.', confirmLabel: 'Delete image', danger: true }))) return;
+          try { await MM.api('DELETE', `/api/admin/images/${asset._id}`); ui.toast('Image deleted.'); await load(); }
+          catch (error) { ui.toast(error.message, 'bad'); }
+        } }, 'Delete') : null)));
+      status.textContent = `${result.pagination.total} image${result.pagination.total === 1 ? '' : 's'} in your library · Page ${page} of ${pages}`;
+      previous.disabled = page <= 1; next.disabled = page >= pages;
+    };
+    const previous = h('button', { class: 'btn sm', type: 'button', disabled: true, onclick: async () => { page--; await load(); } }, 'Previous');
+    const next = h('button', { class: 'btn sm', type: 'button', disabled: true, onclick: async () => { page++; await load(); } }, 'Next');
+    const upload = h('button', { class: 'btn primary', type: 'button', disabled: !canManage, onclick: () => file.click() }, MM.icon('plus'), 'Upload images');
+    file.addEventListener('change', async () => {
+      const chosen = [...file.files]; file.value = '';
+      for (let index = 0; index < chosen.length; index++) {
+        const original = chosen[index];
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(original.type) || original.size > 10 * 1024 * 1024) { ui.toast(`${original.name}: use JPG, PNG or WebP up to 10 MB.`, 'bad'); continue; }
+        try {
+          status.textContent = `Uploading ${index + 1} of ${chosen.length}: ${original.name}`;
+          const optimized = await optimiseProductImage(original);
+          const result = await MM.upload(`/api/admin/images/upload?name=${encodeURIComponent(original.name)}`, optimized);
+          ui.toast(`${original.name} added to the library.`);
+        } catch (error) { ui.toast(`${original.name}: ${error.message}`, 'bad'); }
+      }
+      page = 1; await load();
+    });
+    search.addEventListener('input', MM.debounce(() => { page = 1; load().catch(error => ui.toast(error.message, 'bad')); }, 300));
+    await load();
+    return h('div', null,
+      h('div', { class: 'page-head' }, h('div', null, h('p', { class: 'eyebrow' }, 'Catalogue'), h('h1', null, 'Image library'), h('p', null, 'Upload product photos once, then reuse them whenever you create or edit products.')), canManage ? upload : null),
+      file, h('div', { class: 'toolbar' }, search),
+      h('div', { class: 'card card-pad' }, grid, status, h('div', { class: 'actions' }, previous, next)));
+  } });
 
   /* ---------- categories ---------- */
   MM.route('/categories', { title: 'Categories', permission: 'products:read', async render() {
