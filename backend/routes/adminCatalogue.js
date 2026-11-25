@@ -202,11 +202,24 @@ router.get('/products/import-template.csv', requirePermission('products:manage')
   const watch = ['brand', 'audience', 'colour', 'watch_type', 'case_diameter', 'band_width'];
   const perfume = ['brand', 'audience', 'fragrance_type', 'concentration', 'fragrance_volume', 'scent_family'];
   const headers = [...common, ...new Set([...watch, ...perfume])];
-  const example = Object.fromEntries([
-    ['name', 'Classic watch'], ['category', 'Watches'], ['price', '4500'], ['image', 'https://example.com/watch.jpg'], ['description', 'Product description'], ['keyFeatures', 'Water resistant|Quartz movement'], ['colors', 'Black|Silver'], ['variants', 'Standard'], ['brand', 'Casio'], ['audience', 'Unisex'], ['colour', 'Black'], ['watch_type', 'Analog'], ['case_diameter', '40'], ['band_width', '20']
-  ]);
-  const sample = headers.map(header => example[header] || '');
-  const csv = [headers, sample].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  // Include one example for each built-in category. The watch example uses
+  // Automatic so the latest watch-type option is represented in the template.
+  const examples = [
+    {
+      name: 'Example automatic watch', category: 'Watches', price: '4500', image: 'https://example.com/replace-with-watch-image.jpg',
+      description: 'Replace this example with your product description.', keyFeatures: 'Automatic movement|Stainless steel case',
+      colors: 'Black|Silver', variants: 'Standard', stockQuantity: '10', brand: 'Example brand', audience: 'Unisex',
+      colour: 'Black', watch_type: 'Automatic', case_diameter: '40', band_width: '20'
+    },
+    {
+      name: 'Example perfume', category: 'Perfumes', price: '3500', image: 'https://example.com/replace-with-perfume-image.jpg',
+      description: 'Replace this example with your product description.', keyFeatures: 'Long lasting|Woody notes',
+      colors: '', variants: '100ml', stockQuantity: '10', brand: 'Example fragrance', audience: 'Unisex',
+      fragrance_type: 'Eau de parfum', concentration: '15–20%', fragrance_volume: '100', scent_family: 'Woody'
+    }
+  ];
+  const csvRows = [headers, ...examples.map(example => headers.map(header => example[header] || ''))];
+  const csv = csvRows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', 'attachment; filename="mm-luxe-product-import-template.csv"');
   res.send(`\uFEFF${csv}\r\n`);
@@ -292,7 +305,7 @@ router.get('/categories', requirePermission('products:read'), async (req, res, n
     }
     const watchDefinition = [
       { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
-      { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Smartwatch', 'Chronograph', 'Other'], required: false, unit: '' },
+      { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Other'], required: false, unit: '' },
       { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex'], required: false, unit: '' },
       { key: 'case_diameter', label: 'Case diameter', type: 'select', options: ['24', '26', '28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50'], required: false, unit: 'mm' },
       { key: 'band_width', label: 'Band width', type: 'select', options: ['10', '12', '14', '16', '18', '20', '22', '24', '26'], required: false, unit: 'mm' }
