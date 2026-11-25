@@ -6,3 +6,4 @@
 - Admin product reports calculate product revenue, cost of goods and gross profit from those order snapshots. Orders created before this feature have no cost snapshot and are excluded from cost/profit until separately reconciled; the report shows the count of units with recorded cost.
 - Sales figures use product subtotal only. Nairobi delivery and parcel/courier fees are reported separately and are not treated as product sales or gross profit.
 - Gross profit here means product sales minus recorded product cost. It does not deduct overhead, payment fees, packaging, advertising or tax.
+klll
