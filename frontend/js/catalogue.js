@@ -29,7 +29,7 @@ function fillFilter(select, field, label) {
 
 function renderCatalogue() {
   if (storefrontCatalogueLoading) {
-    catalogueSummary.textContent = 'Loading collection…';
+    catalogueSummary.textContent = ''; catalogueSummary.hidden = true;
     catalogueGrid.innerHTML = productSkeletons(8);
     return;
   }
@@ -50,7 +50,7 @@ function renderCatalogue() {
   if (sortProducts.value === 'price-low') visible = visible.sort((a, b) => a.price - b.price);
   if (sortProducts.value === 'price-high') visible = visible.sort((a, b) => b.price - a.price);
   const collectionName = activeCollection === 'timepieces' ? 'Timepieces' : activeCollection === 'scents' ? 'The Scent Edit' : '';
-  catalogueSummary.textContent = `${visible.length} ${visible.length === 1 ? 'piece' : 'pieces'} ${collectionName ? `in ${collectionName}` : activeLabel ? `in ${activeLabel.replace('_', ' ')} collection` : activeCategory === 'All' ? 'in the collection' : `in ${activeCategory.toLowerCase()}`}`;
+  catalogueSummary.textContent = ''; catalogueSummary.hidden = true;
   const heading = document.querySelector('.page-heading h1');
   const intro = document.querySelector('.page-heading > p:last-child');
   if (heading && collectionName) heading.textContent = collectionName;

@@ -502,3 +502,61 @@ body.image-viewer-open{overflow:hidden}
 @media (max-width: 700px) {
   .category-showcase-section .collection-card img { padding: 7px; }
 }
+
+
+/* M&M Luxe House mobile homepage carousel deployment override */
+@media (max-width: 700px) {
+  html body .product-grid.home-mobile-carousel,
+  html body [data-home-product-set].home-mobile-carousel {
+    display: grid !important;
+    grid-template-columns: none !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: 78% !important;
+    gap: 12px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    padding: 0 7% 14px 0 !important;
+    margin-right: -7% !important;
+    scroll-snap-type: x mandatory !important;
+    scroll-padding-left: 0 !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+  }
+  html body .product-grid.home-mobile-carousel::-webkit-scrollbar,
+  html body [data-home-product-set].home-mobile-carousel::-webkit-scrollbar { display: none !important; }
+  html body .home-mobile-carousel > .product-card,
+  html body .home-mobile-carousel > .home-shop-more-card {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    scroll-snap-align: start !important;
+  }
+  html body .home-mobile-carousel .product-image { height: clamp(190px, 58vw, 260px) !important; }
+  html body .home-shop-more-card {
+    min-height: 260px !important;
+    padding: 24px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-end !important;
+    gap: 12px !important;
+    color: #fff !important;
+    text-decoration: none !important;
+    background: linear-gradient(145deg, #102b62, #091d46) !important;
+    border: 1px solid rgba(255,255,255,.16) !important;
+    scroll-snap-align: start !important;
+  }
+  html body .home-shop-more-card span { font-size: 9px !important; letter-spacing: .18em !important; color: #e5c0ae !important; }
+  html body .home-shop-more-card strong { font: 500 27px/1.15 Georgia,serif !important; }
+  html body .home-shop-more-card em { font-size: 11px !important; font-style: normal !important; }
+  html body [data-category-showcase] .collection-card { min-width: 0 !important; overflow: hidden !important; }
+  html body [data-category-showcase] .collection-card img {
+    display: block !important; width: 100% !important; height: 100% !important;
+    object-fit: cover !important; object-position: center center !important;
+  }
+}
+/* Collection images always fill their own cards on every screen size. */
+html body [data-category-showcase] .collection-card { position: relative; overflow: hidden; }
+html body [data-category-showcase] .collection-card img { display:block; width:100%; height:100%; object-fit:cover; object-position:center; }
+html body #catalogueSummary { display:none !important; }
