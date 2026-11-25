@@ -11,6 +11,7 @@
     "bootstrap:admin": "node backend/scripts/bootstrap-admin.js",
     "migrate:catalogue": "node backend/scripts/migrate-catalogue.js",
     "migrate:pricing": "node backend/scripts/migrate-pricing.js",
+    "migrate:product-codes": "node backend/scripts/migrate-product-codes.js",
     "backfill:customers": "node backend/scripts/backfill-customers.js",
     "test": "node --test backend/tests/*.test.js"
   },

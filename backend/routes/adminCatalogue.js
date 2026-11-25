@@ -10,6 +10,7 @@ const Product = require('../models/Product');
 const { requirePermission, dataScope } = require('../middleware/adminAuth');
 const { normaliseKeyFeatures, publicProduct } = require('../services/catalogue');
 const { slugify } = require('../services/catalogueMigration');
+const { generateProductSku } = require('../services/productSku');
 const { audit } = require('../services/audit');
 const { invalidateStorefrontCatalogue } = require('../services/cache');
 
@@ -271,7 +272,8 @@ router.post('/products/import', requirePermission('products:manage'), express.te
     let last = await Product.findOne(scope(req)).sort({ legacyId: -1 }).select('legacyId').lean();
     const created = [];
     for (const item of valid) {
-      const product = await Product.create({ ...scope(req), ...item.product, categoryId: item.category._id, slug: slugify(item.product.name), legacyId: last ? last.legacyId + 1 : 1 });
+      const sku = await generateProductSku(req.shopId || null, item.category.name);
+      const product = await Product.create({ ...scope(req), ...item.product, sku, categoryId: item.category._id, slug: slugify(item.product.name), legacyId: last ? last.legacyId + 1 : 1 });
       last = product;
       await audit(req, 'product.created', 'Product', product._id, { name: product.name, source: 'spreadsheet_import' });
       created.push(product._id);
@@ -415,14 +417,19 @@ router.get('/products', requirePermission('products:read'), async (req, res, nex
     if (req.query.status === 'archived') filter.archived = true;
     else if (req.query.status !== 'all') filter.archived = { $ne: true };
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
-    if (q) filter.$or = [{ name: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }, { description: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }];
+    if (q) { const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); filter.$and = [...(filter.$and || []), { $or: [{ name: new RegExp(escaped, 'i') }, { description: new RegExp(escaped, 'i') }, { sku: new RegExp(escaped, 'i') }] }]; }
     if (req.query.categoryId) filter.categoryId = req.query.categoryId;
     if (req.query.available !== undefined) filter.available = req.query.available === 'true';
     if (req.query.stock === 'out') filter.stockQuantity = 0;
     if (req.query.stock === 'low') filter.stockQuantity = { $gt: 0, $lte: 5 };
     if (req.query.stock === 'tracked') filter.stockQuantity = { $ne: null };
     const page = Math.max(1, parseInt(req.query.page, 10) || 1), limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
-    const sort = req.query.sort === 'price' ? { price: 1 } : { legacyId: 1 };
+    const sort = req.query.sort === 'price' ? { price: 1, _id: 1 }
+      : req.query.sort === '-price' ? { price: -1, _id: 1 }
+        : req.query.sort === 'sku' ? { sku: 1, legacyId: 1 }
+          : req.query.sort === 'name' ? { name: 1, _id: 1 }
+            : req.query.sort === 'newest' ? { createdAt: -1, _id: -1 }
+              : req.query.sort === 'updated' ? { updatedAt: -1, _id: -1 } : { legacyId: 1 };
     const [products, total] = await Promise.all([Product.find(filter).populate('categoryId', 'name').populate('brandId', 'name slug active').sort(sort).skip((page - 1) * limit).limit(limit).lean(), Product.countDocuments(filter)]);
     const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
     const pathById = new Map(categoryRows.map(category => [String(category._id), category.fullName]));
@@ -466,7 +473,8 @@ router.post('/products', requirePermission('products:manage'), async (req, res, 
     if (data.attributes === null) return res.status(400).json({ message: 'Complete the required category attributes and choose valid options.' });
     const lastProduct = await Product.findOne(scope(req)).sort({ legacyId: -1 }).lean();
     const { defaultVariantName, ...productFields } = data;
-    const product = await Product.create({ ...scope(req), ...productFields, categoryId: category._id, slug: slugify(data.name), legacyId: lastProduct ? lastProduct.legacyId + 1 : 1 });
+    const sku = await generateProductSku(req.shopId || null, category.name);
+    const product = await Product.create({ ...scope(req), ...productFields, sku, categoryId: category._id, slug: slugify(data.name), legacyId: lastProduct ? lastProduct.legacyId + 1 : 1 });
     if (defaultVariantName) { product.defaultVariantId = product.variants.find(variant => variant.name === defaultVariantName)?._id || null; await product.save(); }
     await audit(req, 'product.created', 'Product', product._id, { name: product.name });
     const populated = await product.populate('categoryId', 'name');

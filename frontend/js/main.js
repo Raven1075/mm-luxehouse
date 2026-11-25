@@ -141,20 +141,83 @@ function renderProductGrids() {
 }
 
 function setupHomepageCarousel(grid, loop = false) {
-  if (!grid || grid.dataset.homeCarouselReady === 'true') return;
+  if (!grid) return;
   grid.classList.add('homepage-carousel');
+  if (grid.dataset.homeCarouselReady === 'true') return;
   grid.dataset.homeCarouselReady = 'true';
   if (!loop) return;
-  let resetting = false;
+
+  const mobileQuery = window.matchMedia('(max-width: 700px)');
+  let loopCopies = null;
+  let segmentWidth = 0;
+  let repositioning = false;
+  const trackPosition = node => node.getBoundingClientRect().left - grid.getBoundingClientRect().left + grid.scrollLeft;
+
+  // Keep five identical runs on mobile. The original run sits in the middle,
+  // so users can swipe in either direction indefinitely without hitting an end.
+  const configureLoop = () => {
+    if (!mobileQuery.matches) {
+      grid.querySelectorAll('[data-home-carousel-clone="true"]').forEach(node => node.remove());
+      loopCopies = null;
+      segmentWidth = 0;
+      return;
+    }
+    if (loopCopies) {
+      // Re-measure after responsive card widths change, keeping the original run centred.
+      segmentWidth = trackPosition(loopCopies.originalFirst) - trackPosition(loopCopies.leadingFirst);
+      if (segmentWidth > 0) grid.scrollLeft = trackPosition(loopCopies.originalFirst);
+      return;
+    }
+
+    const originals = [...grid.children].filter(node => node.dataset.homeCarouselClone !== 'true');
+    if (!originals.length) return;
+    const makeRun = () => {
+      const fragment = document.createDocumentFragment();
+      const nodes = originals.map(node => {
+        const clone = node.cloneNode(true);
+        clone.dataset.homeCarouselClone = 'true';
+        fragment.appendChild(clone);
+        return clone;
+      });
+      return { fragment, nodes };
+    };
+    const leadingA = makeRun();
+    const leadingB = makeRun();
+    const trailingA = makeRun();
+    const trailingB = makeRun();
+    grid.prepend(leadingA.fragment, leadingB.fragment);
+    grid.append(trailingA.fragment, trailingB.fragment);
+
+    loopCopies = {
+      leadingFirst: leadingB.nodes[0],
+      originalFirst: originals[0]
+    };
+    segmentWidth = trackPosition(loopCopies.originalFirst) - trackPosition(loopCopies.leadingFirst);
+    if (segmentWidth > 0) grid.scrollLeft = trackPosition(loopCopies.originalFirst);
+  };
+
   grid.addEventListener('scroll', () => {
-    if (resetting || !window.matchMedia('(max-width: 700px)').matches) return;
-    const atEnd = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 8;
-    if (atEnd && grid.scrollLeft > 20) {
-      resetting = true;
-      grid.scrollTo({ left: 0, behavior: 'smooth' });
-      window.setTimeout(() => { resetting = false; }, 450);
+    if (!mobileQuery.matches || repositioning || !loopCopies) return;
+    const firstOriginal = loopCopies.originalFirst;
+    const firstLeading = loopCopies.leadingFirst;
+    segmentWidth = firstOriginal.offsetLeft - firstLeading.offsetLeft;
+    if (segmentWidth <= 0) return;
+
+    // Shift by exactly one identical run. This is an invisible coordinate
+    // adjustment, not a smooth jump to the beginning of the list.
+    if (grid.scrollLeft < segmentWidth) {
+      repositioning = true;
+      grid.scrollLeft += segmentWidth;
+      repositioning = false;
+    } else if (grid.scrollLeft > segmentWidth * 3) {
+      repositioning = true;
+      grid.scrollLeft -= segmentWidth;
+      repositioning = false;
     }
   }, { passive: true });
+
+  configureLoop();
+  window.addEventListener('resize', configureLoop, { passive: true });
 }
 
 function renderHomepageCollections() {
