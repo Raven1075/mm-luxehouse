@@ -301,6 +301,12 @@ async function optimiseProductImage(file) {
         let page = 0, pages = 1, total = 0, loading = false, term = '', requestId = 0;
         const grid = h('div', { class: 'product-image-grid' });
         const search = h('input', { type: 'search', placeholder: 'Search all image names', 'aria-label': 'Search image names' });
+        const sort = h('select', { class: 'image-library-sort', 'aria-label': 'Sort image library', onchange: () => { sortMode = sort.value; loadAllPages(true); } }, [
+          ['newest', 'Newest first'], ['oldest', 'Oldest first'],
+          ['name_asc', 'Name A–Z'], ['name_desc', 'Name Z–A'],
+          ['largest', 'Largest files first'], ['smallest', 'Smallest files first']
+        ].map(([value, label]) => h('option', { value }, label)));
+        let sortMode = 'newest';
         const status = h('p', { class: 'small muted', 'aria-live': 'polite' });
         const more = h('button', { class: 'btn sm', type: 'button', onclick: () => loadPage(page + 1) }, 'Load more images');
         const draw = () => {
@@ -328,7 +334,7 @@ async function optimiseProductImage(file) {
           if (reset) { page = 0; pages = 1; total = 0; assets.clear(); grid.replaceChildren(); }
           status.textContent = `Loading image library${total ? ` · ${assets.size} of ${total}` : '…'}`;
           try {
-            const result = await MM.api('GET', '/api/admin/images', { query: { page: nextPage, limit: 60, resourceType: 'image', ...(term ? { q: term } : {}) } });
+            const result = await MM.api('GET', '/api/admin/images', { query: { page: nextPage, limit: 60, resourceType: 'image', sort: sortMode, ...(term ? { q: term } : {}) } });
             if (expectedRequest !== requestId) return false;
             const metadata = result.pagination || {};
             page = Number(metadata.page) || nextPage;
@@ -358,7 +364,7 @@ async function optimiseProductImage(file) {
         };
         search.addEventListener('input', MM.debounce(() => { term = search.value.trim(); loadAllPages(true); }, 350));
         const loadingPromise = loadAllPages(true);
-        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, search, grid, status, more), actions: [
+        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', { class: 'image-library-picker' }, h('div', { class: 'image-library-toolbar' }, search, sort), grid, status, more), actions: [
           { label: 'Cancel', onClick: close => close() },
           { label: 'Add selected images', kind: 'primary', onClick: close => {
             let added = 0;

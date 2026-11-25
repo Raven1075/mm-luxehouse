@@ -590,8 +590,8 @@ body.image-viewer-open{overflow:hidden}
 }
 .category-showcase-section .collection-card img {
   position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
-  padding: 14px !important; object-fit: contain !important; object-position: center !important;
-  background: #f3f0eb !important; transform: none !important;
+  padding: 0 !important; object-fit: cover !important; object-position: center center !important;
+  background: #142b4b !important; transform: none !important;
 }
 .category-showcase-section .collection-overlay {
   z-index: 1 !important; inset: 0 !important; padding: 18px !important;
@@ -603,7 +603,7 @@ body.image-viewer-open{overflow:hidden}
   .category-showcase-section .collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
   .category-showcase-section .collection-card,
   .category-showcase-section .collection-card:nth-child(n) { height: 230px !important; }
-  .category-showcase-section .collection-card img { padding: 10px !important; }
+  .category-showcase-section .collection-card img { padding: 0 !important; object-fit: cover !important; }
   .category-showcase-section .collection-overlay { padding: 12px !important; }
   .category-showcase-section .collection-overlay strong { font-size: clamp(17px, 4.8vw, 22px) !important; }
   .homepage-carousel > .product-card, .editorial-collection .product-grid > .product-card,

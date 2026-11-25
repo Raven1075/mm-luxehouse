@@ -162,13 +162,13 @@ function renderHomepageCollections() {
   if (categoryGrid) {
     const available = [...new Set((categories || []).filter(name => name && name !== 'All'))];
     const cards = available.map((name, index) => {
-      const matching = products
-        .filter(product => product.category === name && (product.image || product.images?.[0]))
-        .sort((left, right) => String(left.name || '').localeCompare(String(right.name || '')));
+      const matching = products.filter(product =>
+        product.category === name && (product.image || product.images?.[0])
+      );
       if (!matching.length) return '';
-      // Stable image assignment: each category always uses its own first alphabetically
-      // sorted product with an image, rather than choosing a different image on refresh.
-      const product = matching[0];
+      // Pick a random representative from this category on each homepage render.
+      // The image always belongs to its own category; cards remain independent.
+      const product = matching[Math.floor(Math.random() * matching.length)];
       const image = product.image || product.images[0];
       const displayName = /watch/i.test(name) ? 'Timepieces' : name;
       return `<a class="collection-card" href="products.html?category=${encodeURIComponent(name)}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
