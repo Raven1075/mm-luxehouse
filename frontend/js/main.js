@@ -125,6 +125,22 @@ document.addEventListener('click', event => {
   if (event.target.closest('[data-close-search]')) document.querySelector('[data-search-panel]')?.classList.remove('open');
 });
 
+function setupFeaturedLabelLoop(grid) {
+  if (!grid || grid.dataset.mobileLoopReady === 'true') return;
+  grid.dataset.mobileLoopReady = 'true';
+  let resetPending = false;
+  grid.addEventListener('scroll', () => {
+    if (window.matchMedia('(min-width: 701px)').matches || resetPending) return;
+    const atEnd = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 12;
+    if (!atEnd) return;
+    resetPending = true;
+    window.setTimeout(() => {
+      grid.scrollTo({ left: 0, behavior: 'smooth' });
+      window.setTimeout(() => { resetPending = false; }, 450);
+    }, 120);
+  }, { passive: true });
+}
+
 function renderProductGrids() {
   document.querySelectorAll('[data-product-grid]').forEach(grid => {
     const limit = Number(grid.dataset.productLimit || products.length || 4);
@@ -133,7 +149,9 @@ function renderProductGrids() {
     const set = label ? products.filter(product => product.labels?.includes(label)) : products;
     const section = grid.closest('[data-product-section]');
     if (section) section.hidden = set.length === 0;
-    grid.innerHTML = set.slice(0, limit).map(productCard).join('');
+    const visibleProducts = set.slice(0, Math.max(limit, 5));
+    grid.innerHTML = visibleProducts.map(productCard).join('');
+    if (label) setupFeaturedLabelLoop(grid);
     setupProductImageScroll(grid);
   });
   if (!storefrontCatalogueLoading) renderHomepageCollections();
@@ -168,7 +186,9 @@ function renderHomepageCollections() {
     if (!section || !grid) return;
     const matches = products.filter(match);
     section.hidden = matches.length === 0;
-    grid.innerHTML = matches.slice(0, 4).map(productCard).join('');
+    const collectionHref = `products.html?collection=${key}`;
+    grid.innerHTML = matches.slice(0, 5).map(productCard).join('') +
+      `<a class="home-carousel-shop-card" href="${collectionHref}"><span class="shop-card-kicker">M&amp;M LUXE HOUSE</span><strong>Explore the<br>full collection</strong><span class="shop-card-link">Shop all ${key === 'timepieces' ? 'timepieces' : 'scents'} ↗</span></a>`;
     setupProductImageScroll(grid);
     const link = section.querySelector(`[data-collection-link="${key}"]`);
     if (link) link.href = `products.html?collection=${key}`;

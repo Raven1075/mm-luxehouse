@@ -502,3 +502,72 @@ body.image-viewer-open{overflow:hidden}
 @media (max-width: 700px) {
   .category-showcase-section .collection-card img { padding: 7px; }
 }
+
+
+/* Mobile homepage product carousels */
+@media (max-width: 700px) {
+  body .featured-section .product-grid,
+  body .best-section .product-grid,
+  body .editorial-collection .product-grid {
+    display: grid;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 78%;
+    gap: 13px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 7% 14px 0;
+    margin-right: -7%;
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: 0;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rose) transparent;
+  }
+  body .featured-section .product-grid > *,
+  body .best-section .product-grid > *,
+  body .editorial-collection .product-grid > * {
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  body .featured-section .product-grid .product-card,
+  body .best-section .product-grid .product-card,
+  body .editorial-collection .product-grid .product-card {
+    width: 100%;
+  }
+  body .featured-section .product-grid .product-image,
+  body .best-section .product-grid .product-image,
+  body .editorial-collection .product-grid .product-image {
+    height: clamp(210px, 64vw, 285px);
+  }
+  .home-carousel-shop-card {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 15px;
+    padding: 24px 20px;
+    border: 1px solid var(--line);
+    background: linear-gradient(155deg, var(--navy), var(--navy-deep));
+    color: #fff;
+    text-decoration: none;
+    scroll-snap-align: start;
+  }
+  .home-carousel-shop-card .shop-card-kicker {
+    color: var(--rose-light);
+    font-size: 9px;
+    letter-spacing: .16em;
+  }
+  .home-carousel-shop-card strong {
+    font-family: var(--serif);
+    font-size: clamp(27px, 8vw, 38px);
+    line-height: 1.08;
+    font-weight: 500;
+  }
+  .home-carousel-shop-card .shop-card-link {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .05em;
+  }
+}
