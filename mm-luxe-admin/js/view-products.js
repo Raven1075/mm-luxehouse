@@ -264,8 +264,21 @@ async function optimiseProductImage(file) {
         const result = await MM.api('GET', '/api/admin/images', { query: { page: 1, limit: 60, resourceType: 'video' } });
         const selected = new Set();
         const grid = h('div', { class: 'product-image-grid' });
+        const videoPoster = url => {
+          try {
+            const parsed = new URL(url);
+            if (!parsed.hostname.endsWith('cloudinary.com')) return '';
+            parsed.pathname = parsed.pathname.replace('/video/upload/', '/video/upload/so_0,f_jpg/').replace(/\\.(mp4|webm|mov|m4v)(?=$)/i, '.jpg');
+            return parsed.href;
+          } catch (_) { return ''; }
+        };
         const draw = () => grid.replaceChildren(...result.images.map(asset => {
-          const button = h('button', { class: 'product-image-item', type: 'button', 'aria-pressed': String(selected.has(asset._id)), onclick: () => { if (selected.has(asset._id)) selected.delete(asset._id); else if (videos.length + selected.size < 3) selected.add(asset._id); else ui.toast('A product can have up to 3 videos.', 'bad'); button.classList.toggle('selected', selected.has(asset._id)); button.setAttribute('aria-pressed', String(selected.has(asset._id))); } }, h('video', { src: asset.url, preload: 'metadata', muted: true }), h('span', { class: 'small' }, asset.originalName || 'Library video'));
+          const poster = videoPoster(asset.url);
+          const preview = h('div', { class: 'product-video-library-preview' },
+            h('img', { src: poster || '', alt: '', loading: 'lazy', onerror: event => { event.currentTarget.style.display = 'none'; } }),
+            h('span', { class: 'product-video-play', 'aria-hidden': 'true' }, '▶')
+          );
+          const button = h('button', { class: 'product-image-item', type: 'button', 'aria-pressed': String(selected.has(asset._id)), onclick: () => { if (selected.has(asset._id)) selected.delete(asset._id); else if (videos.length + selected.size < 3) selected.add(asset._id); else ui.toast('A product can have up to 3 videos.', 'bad'); button.classList.toggle('selected', selected.has(asset._id)); button.setAttribute('aria-pressed', String(selected.has(asset._id))); } }, preview, h('span', { class: 'small' }, asset.originalName || 'Library video'));
           if (selected.has(asset._id)) button.classList.add('selected');
           return button;
         }));

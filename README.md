@@ -97,3 +97,9 @@ The admin Content Security Policy is delivered as an HTTP response header by Ver
 - Desktop typography and collection navigation buttons are larger and more prominent.
 - Paystack checkout, verification, and webhook endpoints are removed. Historical Paystack orders remain readable in admin reports and receipts.
 - Storefront asset URLs have a new version token to force updated CSS and JavaScript to load after deployment.
+
+
+## Button sizing refinement
+
+- Reduced desktop collection and hero CTA buttons to a more balanced size while retaining high contrast, clear hierarchy, and hover feedback.
+- Updated the storefront stylesheet version token to refresh browser/CDN caches.
