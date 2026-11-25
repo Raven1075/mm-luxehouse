@@ -92,8 +92,9 @@ The admin Content Security Policy is delivered as an HTTP response header by Ver
 
 ## Latest storefront update (25 November 2026)
 
-- Shop by Collection uses two full-bleed product images with complementary diagonal clipping, no divider, and independent clipping to prevent image bleed.
-- Collection imagery is randomized on each page load, avoiding duplicate image picks where possible.
+- Shop by Collection is generated from every active category that has products. Each category uses a stable representative product image and an independent responsive card linked to its catalogue category.
+- Mobile homepage product sections use horizontal touch carousels with scroll snapping and a visible next-card preview; desktop product grids remain unchanged.
+- Admin product image selection follows the image API pagination metadata through the complete library, supports library-wide search, and retains selections across searches while enforcing the 15-image product limit.
 - Desktop typography and collection navigation buttons are larger and more prominent.
 - Paystack checkout, verification, and webhook endpoints are removed. Historical Paystack orders remain readable in admin reports and receipts.
 - Storefront asset URLs have a new version token to force updated CSS and JavaScript to load after deployment.

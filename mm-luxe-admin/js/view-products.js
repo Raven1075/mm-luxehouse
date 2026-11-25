@@ -296,17 +296,82 @@ async function optimiseProductImage(file) {
     const addImageUrl = h('button', { class: 'btn sm', type: 'button', onclick: () => { const url = imageUrl.value.trim(); if (!/^https:\/\//i.test(url)) return ui.toast('Enter a secure https:// image address.', 'bad'); if (images.length >= 15) return ui.toast('A product can have up to 15 images.', 'bad'); images.push({ url, file: null, previewUrl: null }); imageUrl.value = ''; drawImages(); } }, 'Add image link');
     const chooseFromLibrary = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
       try {
-        const result = await MM.api('GET', '/api/admin/images', { query: { page: 1, limit: 60, resourceType: 'image' } });
-        const selected = new Set();
+        const selected = new Map();
+        const assets = new Map();
+        let page = 0, pages = 1, total = 0, loading = false, term = '', requestId = 0;
         const grid = h('div', { class: 'product-image-grid' });
-        const search = h('input', { type: 'search', placeholder: 'Search image names', 'aria-label': 'Search image names' });
-        const draw = list => grid.replaceChildren(...list.map(asset => {
-          const button = h('button', { class: 'product-image-item', type: 'button', 'aria-pressed': 'false', onclick: () => { if (selected.has(asset._id)) selected.delete(asset._id); else selected.add(asset._id); button.classList.toggle('selected', selected.has(asset._id)); button.setAttribute('aria-pressed', String(selected.has(asset._id))); } }, h('img', { src: asset.url, alt: asset.originalName || 'Library image', loading: 'lazy' }), h('span', { class: 'small' }, asset.originalName || 'Image')); return button; }));
-        draw(result.images); search.addEventListener('input', () => { const term = search.value.toLowerCase(); draw(result.images.filter(asset => (asset.originalName || '').toLowerCase().includes(term))); });
-        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, search, grid), actions: [
+        const search = h('input', { type: 'search', placeholder: 'Search all image names', 'aria-label': 'Search image names' });
+        const status = h('p', { class: 'small muted', 'aria-live': 'polite' });
+        const more = h('button', { class: 'btn sm', type: 'button', onclick: () => loadPage(page + 1) }, 'Load more images');
+        const draw = () => {
+          grid.replaceChildren(...[...assets.values()].map(asset => {
+            const button = h('button', { class: `product-image-item${selected.has(asset._id) ? ' selected' : ''}`, type: 'button', 'aria-pressed': String(selected.has(asset._id)), onclick: () => {
+              if (selected.has(asset._id)) selected.delete(asset._id);
+              else if (images.length + selected.size >= 15) return ui.toast('A product can have up to 15 images.', 'bad');
+              else selected.set(asset._id, asset);
+              button.classList.toggle('selected', selected.has(asset._id));
+              button.setAttribute('aria-pressed', String(selected.has(asset._id)));
+              updateStatus();
+            } }, h('img', { src: asset.url, alt: asset.originalName || 'Library image', loading: 'lazy' }), h('span', { class: 'small' }, asset.originalName || 'Image'));
+            return button;
+          }));
+          updateStatus();
+          more.hidden = page >= pages;
+          more.disabled = loading;
+        };
+        const updateStatus = () => {
+          status.textContent = `${assets.size} of ${total} images loaded · ${selected.size} selected · ${images.length + selected.size}/15 product images`;
+        };
+        const loadPage = async (nextPage, reset = false, expectedRequest = requestId) => {
+          if (loading || expectedRequest !== requestId) return false;
+          loading = true; more.disabled = true;
+          if (reset) { page = 0; pages = 1; total = 0; assets.clear(); grid.replaceChildren(); }
+          status.textContent = `Loading image library${total ? ` · ${assets.size} of ${total}` : '…'}`;
+          try {
+            const result = await MM.api('GET', '/api/admin/images', { query: { page: nextPage, limit: 60, resourceType: 'image', ...(term ? { q: term } : {}) } });
+            if (expectedRequest !== requestId) return false;
+            const metadata = result.pagination || {};
+            page = Number(metadata.page) || nextPage;
+            pages = Math.max(1, Number(metadata.pages) || 1);
+            total = Number(metadata.total) || 0;
+            (result.images || []).forEach(asset => { if (asset?._id) assets.set(asset._id, asset); });
+            draw();
+            return true;
+          } catch (error) {
+            if (expectedRequest === requestId) status.textContent = `Could not load images: ${error.message}. Retry with Load more images.`;
+            ui.toast(error.message, 'bad');
+            return false;
+          } finally {
+            if (expectedRequest === requestId) { loading = false; more.disabled = page >= pages; }
+          }
+        };
+        const loadAllPages = async (reset = false) => {
+          const currentRequest = ++requestId;
+          if (reset) { loading = false; }
+          let next = reset ? 1 : page + 1;
+          while (next <= (reset ? Number.MAX_SAFE_INTEGER : pages)) {
+            const ok = await loadPage(next, reset && next === 1, currentRequest);
+            if (!ok || currentRequest !== requestId || page >= pages) break;
+            next = page + 1;
+          }
+          if (currentRequest === requestId && !loading) updateStatus();
+        };
+        search.addEventListener('input', MM.debounce(() => { term = search.value.trim(); loadAllPages(true); }, 350));
+        const loadingPromise = loadAllPages(true);
+        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, search, grid, status, more), actions: [
           { label: 'Cancel', onClick: close => close() },
-          { label: 'Add selected images', kind: 'primary', onClick: close => { const chosen = result.images.filter(asset => selected.has(asset._id)); for (const asset of chosen) { if (images.length >= 15) break; if (!images.some(item => item.url === asset.url)) images.push({ url: asset.url, file: null, previewUrl: null }); } drawImages(); close(); } }
+          { label: 'Add selected images', kind: 'primary', onClick: close => {
+            let added = 0;
+            for (const asset of selected.values()) {
+              if (images.length >= 15) break;
+              if (!images.some(item => item.url === asset.url)) { images.push({ url: asset.url, file: null, previewUrl: null }); added++; }
+            }
+            drawImages();
+            if (selected.size > added) ui.toast(`Added ${added} images. The 15-image product limit was applied.`, 'bad');
+            close();
+          } }
         ] });
+        await loadingPromise;
       } catch (error) { ui.toast(error.message, 'bad'); }
     } }, 'Choose from image library');
     for (const color of colorValues) {

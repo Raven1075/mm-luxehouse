@@ -504,59 +504,111 @@ body.image-viewer-open{overflow:hidden}
 }
 
 
-/* M&M Luxe House mobile homepage carousel deployment override */
-@media (max-width: 700px) {
-  html body .product-grid.home-mobile-carousel,
-  html body [data-home-product-set].home-mobile-carousel {
-    display: grid !important;
-    grid-template-columns: none !important;
-    grid-auto-flow: column !important;
-    grid-auto-columns: 78% !important;
-    gap: 12px !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    padding: 0 7% 14px 0 !important;
-    margin-right: -7% !important;
-    scroll-snap-type: x mandatory !important;
-    scroll-padding-left: 0 !important;
-    -webkit-overflow-scrolling: touch !important;
-    scrollbar-width: none !important;
-  }
-  html body .product-grid.home-mobile-carousel::-webkit-scrollbar,
-  html body [data-home-product-set].home-mobile-carousel::-webkit-scrollbar { display: none !important; }
-  html body .home-mobile-carousel > .product-card,
-  html body .home-mobile-carousel > .home-shop-more-card {
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    scroll-snap-align: start !important;
-  }
-  html body .home-mobile-carousel .product-image { height: clamp(190px, 58vw, 260px) !important; }
-  html body .home-shop-more-card {
-    min-height: 260px !important;
-    padding: 24px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: flex-end !important;
-    gap: 12px !important;
-    color: #fff !important;
-    text-decoration: none !important;
-    background: linear-gradient(145deg, #102b62, #091d46) !important;
-    border: 1px solid rgba(255,255,255,.16) !important;
-    scroll-snap-align: start !important;
-  }
-  html body .home-shop-more-card span { font-size: 9px !important; letter-spacing: .18em !important; color: #e5c0ae !important; }
-  html body .home-shop-more-card strong { font: 500 27px/1.15 Georgia,serif !important; }
-  html body .home-shop-more-card em { font-size: 11px !important; font-style: normal !important; }
-  html body [data-category-showcase] .collection-card { min-width: 0 !important; overflow: hidden !important; }
-  html body [data-category-showcase] .collection-card img {
-    display: block !important; width: 100% !important; height: 100% !important;
-    object-fit: cover !important; object-position: center center !important;
-  }
+/* M&M homepage v20261125: stable collection tiles and true mobile carousels. */
+.category-showcase-section .collection-grid {
+  position: relative !important; display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-auto-flow: row !important; gap: 14px !important; width: 100% !important;
+  height: auto !important; min-height: 0 !important; overflow: visible !important;
+  isolation: auto !important; border-radius: 0 !important; background: transparent !important;
 }
-/* Collection images always fill their own cards on every screen size. */
-html body [data-category-showcase] .collection-card { position: relative; overflow: hidden; }
-html body [data-category-showcase] .collection-card img { display:block; width:100%; height:100%; object-fit:cover; object-position:center; }
-html body #catalogueSummary { display:none !important; }
+.category-showcase-section .collection-card,
+.category-showcase-section .collection-card:nth-child(n) {
+  position: relative !important; inset: auto !important; display: flex !important;
+  flex-direction: column !important; width: 100% !important; height: 300px !important;
+  min-width: 0 !important; grid-column: auto !important; grid-row: auto !important;
+  overflow: hidden !important; clip-path: none !important; border-radius: 8px !important;
+  background: #142b4b !important;
+}
+.category-showcase-section .collection-card img {
+  position: absolute !important; inset: 0 !important; width: 100% !important;
+  height: 100% !important; padding: 18px !important; object-fit: contain !important;
+  object-position: center !important; transform: none;
+}
+.category-showcase-section .collection-card:hover img { transform: scale(1.035); }
+.category-showcase-section .collection-overlay {
+  z-index: 1 !important; padding: 18px !important;
+  background: linear-gradient(180deg, transparent 38%, rgba(5,17,42,.9) 100%) !important;
+}
+.homepage-carousel { min-width: 0; }
+.homepage-collection-more {
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: 12px; min-height: 260px; padding: 24px; color: var(--navy);
+  background: var(--paper); border: 1px solid var(--line);
+  scroll-snap-align: start; text-decoration: none;
+}
+.homepage-collection-more span { color: var(--muted); font-size: 12px; }
+.homepage-collection-more strong { font-family: var(--serif); font-size: 22px; font-weight: 500; }
+@media (max-width: 700px) {
+  .category-showcase-section .collection-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important;
+  }
+  .category-showcase-section .collection-card,
+  .category-showcase-section .collection-card:nth-child(n) { height: 235px !important; }
+  .category-showcase-section .collection-card img { padding: 12px !important; }
+  .category-showcase-section .collection-overlay { padding: 12px !important; }
+  .category-showcase-section .collection-overlay strong { font-size: 18px !important; }
+  /* Real touch carousels: flex-basis fixes the card width so the next card peeks in. */
+  .homepage-carousel,
+  .editorial-collection .product-grid {
+    display: flex !important; flex-flow: row nowrap !important; align-items: stretch !important;
+    gap: 12px !important; width: 100% !important; min-width: 0 !important;
+    overflow-x: auto !important; overflow-y: hidden !important;
+    overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory; scroll-padding-inline: 5%;
+    padding: 0 5% 14px 0 !important; scrollbar-width: none;
+  }
+  .homepage-carousel::-webkit-scrollbar,
+  .editorial-collection .product-grid::-webkit-scrollbar { display: none; }
+  .homepage-carousel > .product-card,
+  .editorial-collection .product-grid > .product-card,
+  .editorial-collection .product-grid > .homepage-collection-more {
+    flex: 0 0 78% !important; width: 78% !important; min-width: 0 !important;
+    max-width: 78% !important; scroll-snap-align: start;
+  }
+  .homepage-carousel .product-image,
+  .editorial-collection .product-grid .product-image { height: 210px; }
+  .homepage-collection-more { min-height: 240px; }
+}
+
+
+/* Collection cards are independent tiles, not overlapping two-panel masks. */
+.category-showcase-section .collection-grid {
+  display: grid !important; position: relative !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)) !important;
+  grid-auto-flow: row !important; gap: 16px !important;
+  height: auto !important; min-height: 0 !important; overflow: visible !important;
+  isolation: auto !important; background: transparent !important; border-radius: 0 !important;
+}
+.category-showcase-section .collection-card,
+.category-showcase-section .collection-card:nth-child(n) {
+  position: relative !important; inset: auto !important; display: block !important;
+  width: 100% !important; height: clamp(230px, 27vw, 340px) !important;
+  min-width: 0 !important; margin: 0 !important; grid-column: auto !important; grid-row: auto !important;
+  overflow: hidden !important; clip-path: none !important; border-radius: 10px !important;
+  background: #142b4b !important; box-shadow: 0 10px 28px rgba(16,43,98,.09) !important;
+}
+.category-showcase-section .collection-card img {
+  position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+  padding: 14px !important; object-fit: contain !important; object-position: center !important;
+  background: #f3f0eb !important; transform: none !important;
+}
+.category-showcase-section .collection-overlay {
+  z-index: 1 !important; inset: 0 !important; padding: 18px !important;
+  align-items: flex-start !important; text-align: left !important;
+  background: linear-gradient(180deg, transparent 34%, rgba(5,17,42,.88) 100%) !important;
+}
+.category-showcase-section .collection-overlay strong { font-size: clamp(21px, 2.2vw, 30px) !important; }
+@media (max-width: 700px) {
+  .category-showcase-section .collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .category-showcase-section .collection-card,
+  .category-showcase-section .collection-card:nth-child(n) { height: 230px !important; }
+  .category-showcase-section .collection-card img { padding: 10px !important; }
+  .category-showcase-section .collection-overlay { padding: 12px !important; }
+  .category-showcase-section .collection-overlay strong { font-size: clamp(17px, 4.8vw, 22px) !important; }
+  .homepage-carousel > .product-card, .editorial-collection .product-grid > .product-card,
+  .editorial-collection .product-grid > .homepage-collection-more { flex-basis: 78% !important; }
+}
+@media (max-width: 340px) {
+  .category-showcase-section .collection-grid { grid-template-columns: 1fr !important; }
+}
