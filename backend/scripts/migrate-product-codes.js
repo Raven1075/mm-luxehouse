@@ -1,6 +1,7 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
+require('../models/Category')
 const { generateProductSku } = require('../services/productSku');
 
 async function migrateProductCodes() {
