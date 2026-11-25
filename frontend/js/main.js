@@ -143,6 +143,7 @@ function setupFeaturedLabelLoop(grid) {
 
 function renderProductGrids() {
   document.querySelectorAll('[data-product-grid]').forEach(grid => {
+    grid.classList.add('home-mobile-carousel');
     const limit = Number(grid.dataset.productLimit || products.length || 4);
     if (storefrontCatalogueLoading) { grid.innerHTML = productSkeletons(limit); return; }
     const label = grid.dataset.productSet;
@@ -161,19 +162,18 @@ function renderHomepageCollections() {
   const categoryGrid = document.querySelector('[data-category-showcase]');
   if (categoryGrid) {
     const available = [...new Set((categories || []).filter(name => name && name !== 'All'))];
-    // Keep collection labels in their normal order, but randomize the product image
-    // used for each collection on every page load. Avoid reusing the same image twice.
-    const usedImageUrls = new Set();
+    // Choose one stable, representative product image for each category.
+    // Sorting makes the selection deterministic between page loads.
     const cards = available.map((name, index) => {
-      const matching = products.filter(product => product.category === name && product.image);
+      const matching = products
+        .filter(product => String(product.category || '').trim().toLowerCase() === String(name).trim().toLowerCase() && product.image)
+        .sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
       if (!matching.length) return '';
-      const unused = matching.filter(product => !usedImageUrls.has(product.image));
-      const pool = unused.length ? unused : matching;
-      const product = pool[Math.floor(Math.random() * pool.length)];
-      usedImageUrls.add(product.image);
+      const product = matching[0];
       const displayName = /watch/i.test(name) ? 'Timepieces' : name;
+      const safeCategory = escapeHtml(name);
       return `<a class="collection-card" href="products.html?category=${encodeURIComponent(name)}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
-    }).filter(Boolean).slice(0, 2);
+    }).filter(Boolean);
     categoryGrid.innerHTML = cards.length ? cards.join('') : '<p class="collection-empty">New collections are being curated. Please check back soon.</p>';
   }
   const collections = [
@@ -184,6 +184,7 @@ function renderHomepageCollections() {
     const section = document.querySelector(`[data-home-collection="${key}"]`);
     const grid = section?.querySelector(`[data-home-product-set="${key}"]`);
     if (!section || !grid) return;
+    grid.classList.add('home-mobile-carousel');
     const matches = products.filter(match);
     section.hidden = matches.length === 0;
     const collectionHref = `products.html?collection=${key}`;
@@ -191,7 +192,7 @@ function renderHomepageCollections() {
       `<a class="home-carousel-shop-card" href="${collectionHref}"><span class="shop-card-kicker">M&amp;M LUXE HOUSE</span><strong>Explore the<br>full collection</strong><span class="shop-card-link">Shop all ${key === 'timepieces' ? 'timepieces' : 'scents'} ↗</span></a>`;
     setupProductImageScroll(grid);
     const link = section.querySelector(`[data-collection-link="${key}"]`);
-    if (link) link.href = `products.html?collection=${key}`;
+    if (link) link.href = collectionHref;
   });
 }
 function safeShopLocation() {
