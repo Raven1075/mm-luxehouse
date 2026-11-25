@@ -32,29 +32,19 @@ test('excluded places never get a Nairobi fee and cannot pay on delivery', () =>
 test('parcel destinations: 135 towns, courier only, M-Pesa in advance, KSh 300 courier fee', () => {
   const parcel = records.filter(r => r.zone === 'parcel');
   assert.strictEqual(parcel.length, 135);
-  parcel.forEach(r => { assert.strictEqual(r.deliveryType, 'parcel'); assert.strictEqual(resolveFee(r, settings), 300); assert.deepStrictEqual(allowedPayments(publicLocation(r, settings)), ['mpesa', 'paystack']); });
+  parcel.forEach(r => { assert.strictEqual(r.deliveryType, 'parcel'); assert.strictEqual(resolveFee(r, settings), 300); assert.deepStrictEqual(allowedPayments(publicLocation(r, settings)), ['mpesa']); });
   assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: 800 }), 800);
   assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: null }), null);
 });
 
 test('Nairobi direct zones allow pay on delivery and M-Pesa', () => {
-  assert.deepStrictEqual(allowedPayments(locations.get(by('Kilimani').slug)), ['pod', 'mpesa', 'paystack']);
+  assert.deepStrictEqual(allowedPayments(locations.get(by('Kilimani').slug)), ['pod', 'mpesa']);
 });
 
-test('Paystack is available only when the delivery fee is known', () => {
+test('Paystack is not offered for new checkouts', () => {
   const parcel = locations.get(by('Mombasa').slug);
-  assert.ok(allowedPayments(parcel).includes('paystack'));
-  assert.ok(!allowedPayments(null).includes('paystack'));
-  assert.ok(!allowedPayments({ deliveryType: 'manual_review', fee: null }).includes('paystack'));
-});
-
-test('Paystack checkout requires a customer email address', () => {
-  const missing = buildOrder(base({ paymentMethod: 'paystack', customer: { name: 'Amina Wanjiru', phone: '0712345678', email: '' } }), ctx);
-  assert.ok(missing.errors && missing.errors.email);
-  const valid = buildOrder(base({ paymentMethod: 'paystack', customer: { name: 'Amina Wanjiru', phone: '0712345678', email: 'amina@example.com' } }), ctx);
-  assert.ok(valid.draft, JSON.stringify(valid.errors));
-  assert.equal(valid.draft.payment.method, 'paystack');
-  assert.equal(valid.draft.payment.currency, 'KES');
+  assert.deepStrictEqual(allowedPayments(parcel), ['mpesa']);
+  assert.ok(!allowedPayments(locations.get(by('Kilimani').slug)).includes('paystack'));
 });
 
 test('phone normalisation', () => {
@@ -70,6 +60,11 @@ const base = (over = {}) => ({
   paymentMethod: 'pod', termsAccepted: true, ...over
 });
 const ctx = { catalogue, locations, gpsMatch: null };
+
+test('new orders reject Paystack as a payment method', () => {
+  const result = buildOrder(base({ paymentMethod: 'paystack' }), ctx);
+  assert.ok(result.errors && result.errors.payment);
+});
 
 test('sale price is the server-side transaction price and discount is derived', () => {
   const { catalogueFromProducts } = require('../services/catalogue');

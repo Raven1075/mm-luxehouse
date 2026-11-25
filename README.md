@@ -66,3 +66,20 @@ The admin dashboard now includes an **Image library** page. Configure these vari
 - `CLOUDINARY_API_SECRET`
 
 Uploads are stored in Cloudinary and their secure URLs and metadata are saved in MongoDB. Product creation/editing can select saved library images; newly uploaded product photos are also added to the library automatically. Images referenced by a product cannot be deleted from the library until they are removed from that product. Keep the Cloudinary API secret only in backend environment variables; never add it to frontend files or commit it.
+
+### Cloudinary image library
+
+Cloudinary stores the original image/video files. MongoDB Atlas stores the searchable library records (secure URL, public ID, resource type, dimensions and file metadata), and the admin gallery reads those records from MongoDB.
+
+Configure Cloudinary on the Render backend service using either `CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME` or all three variables `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Do not put the API secret in the admin frontend.
+
+After deployment, the backend performs an initial Cloudinary-to-MongoDB sync when MongoDB connects, then repeats the sync every 20 minutes. Administrators can also use **Sync Cloudinary library** in the Image Library. The sync searches all Cloudinary folders and upserts records by shop and public ID to avoid duplicates. Admin uploads go to Cloudinary first and then save the returned secure URL and metadata in MongoDB.
+
+The authenticated diagnostic endpoint is `GET /api/admin/images/status`; it reports whether Cloudinary credentials are available and whether MongoDB is connected without exposing credentials.
+
+
+## Recent storefront update
+
+- Removed Paystack from new checkout payment options and server-side payment eligibility. Customers can use M-Pesa, and Pay on Delivery where the delivery zone allows it. Existing historical Paystack orders remain readable in admin and can still be reconciled through legacy records.
+- Increased key storefront typography on desktop screens (1024px and wider).
+- Restyled collection navigation links such as View All Timepieces, Explore All Scents and View All into prominent filled call-to-action buttons.

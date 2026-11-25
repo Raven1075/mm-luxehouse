@@ -19,7 +19,7 @@ function publicLocation(loc, settings) {
 
 // Payment methods allowed for a (public) location. No location = delivery unconfirmed = M-Pesa only.
 function allowedPayments(loc) {
-  const methods = loc && typeof loc.fee === 'number' ? ['mpesa', 'paystack'] : ['mpesa'];
+  const methods = ['mpesa'];
   if (loc && loc.deliveryType === 'nairobi_direct' && loc.paymentOnDelivery) methods.unshift('pod');
   return methods;
 }

@@ -84,9 +84,6 @@ router.post('/', limiter, async (req, res, next) => {
     const result = buildOrder(req.body, { catalogue, locations, gpsMatch });
     if (result.errors) return res.status(400).json({ error: 'invalid_order', errors: result.errors });
     if (result.priceChanged) return res.status(409).json({ error: 'price_changed', message: 'Prices or the delivery fee changed. Please review your order total.', quote: result.quote });
-    if (result.draft.payment.method === 'paystack' && (!process.env.PAYSTACK_SECRET_KEY || !process.env.PAYSTACK_PUBLIC_KEY)) {
-      return res.status(503).json({ message: 'Online card and M-Pesa checkout is being set up. Please choose M-Pesa for now.' });
-    }
 
     const customer = await findOrCreateCustomer(result.draft.customer);
     const reserved = await reserveInventory(result.draft.items);
@@ -96,28 +93,7 @@ router.post('/', limiter, async (req, res, next) => {
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
           const orderNumber = newOrderNumber();
-          let paystack = null;
-          const paymentReference = result.draft.payment.method === 'paystack'
-            ? `MMLUXE-${Date.now()}-${crypto.randomBytes(5).toString('hex')}` : null;
-          if (paymentReference) {
-            paystack = await paystackRequest('/transaction/initialize', {
-              method: 'POST',
-              body: JSON.stringify({
-                email: result.draft.customer.email,
-                amount: String(Math.round(result.draft.total * 100)),
-                currency: 'KES',
-                reference: paymentReference,
-                callback_url: `${(process.env.PUBLIC_APP_URL || `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`).replace(/\/+$/, '')}/checkout.html?paystack=return`,
-                metadata: { orderNumber, shop: 'M&M Luxe House' }
-              })
-            });
-          }
-          const draft = {
-            ...result.draft,
-            customerId: customer._id,
-            orderNumber,
-            ...(paymentReference ? { payment: { ...result.draft.payment, reference: paymentReference, currency: 'KES' } } : {})
-          };
+          const draft = { ...result.draft, customerId: customer._id, orderNumber };
           const order = await Order.create(draft);
           orderCreated = true;
           await invalidateStorefrontCatalogue();
@@ -125,7 +101,6 @@ router.post('/', limiter, async (req, res, next) => {
           const { _id, __v, ...plain } = order.toObject();
           return res.status(201).json({
             order: plain,
-            ...(paystack ? { payment: { authorizationUrl: paystack.authorization_url, publicKey: process.env.PAYSTACK_PUBLIC_KEY } } : {})
           });
         } catch (error) {
           if (error.code !== 11000) throw error;

@@ -460,15 +460,15 @@ async function optimiseProductImage(file) {
     const previous = h('button', { class: 'btn sm', type: 'button', disabled: true, onclick: async () => { page--; await load(); } }, 'Previous');
     const next = h('button', { class: 'btn sm', type: 'button', disabled: true, onclick: async () => { page++; await load(); } }, 'Next');
     const sync = h('button', { class: 'btn', type: 'button', disabled: !canManage, onclick: async () => {
-      sync.disabled = true; sync.textContent = 'Syncing Home folder…';
+      sync.disabled = true; sync.textContent = 'Syncing all Cloudinary folders…';
       try {
         const result = await MM.api('POST', '/api/admin/images/sync', { body: {} });
         ui.toast(`Cloudinary sync complete: ${result.imported} new, ${result.updated} refreshed (${result.scanned} total).`);
         page = 1; await load();
-        if (result.truncated) ui.toast('Sync reached the 10,000 item safety limit. Run sync again to continue.', 'bad');
+        if (result.truncated) ui.toast('Sync reached the 100,000 item safety limit. Contact support before importing the remaining assets.', 'bad');
       } catch (error) { ui.toast(error.message, 'bad'); }
-      finally { sync.disabled = !canManage; sync.textContent = 'Sync Home folder'; }
-    } }, 'Sync Home folder');
+      finally { sync.disabled = !canManage; sync.textContent = 'Sync Cloudinary library'; }
+    } }, 'Sync Cloudinary library');
     const upload = h('button', { class: 'btn primary', type: 'button', disabled: !canManage, onclick: () => file.click() }, MM.icon('plus'), 'Upload images');
     file.addEventListener('change', async () => {
       const chosen = [...file.files]; file.value = '';
@@ -488,7 +488,7 @@ async function optimiseProductImage(file) {
     typeFilter.addEventListener('change', () => { page = 1; load().catch(error => ui.toast(error.message, 'bad')); });
     await load();
     return h('div', null,
-      h('div', { class: 'page-head' }, h('div', null, h('p', { class: 'eyebrow' }, 'Catalogue'), h('h1', null, 'Media library'), h('p', null, 'Sync existing images and videos from your Cloudinary Home folder, then reuse them for products.')), h('div', { class: 'actions' }, sync, canManage ? upload : null)),
+      h('div', { class: 'page-head' }, h('div', null, h('p', { class: 'eyebrow' }, 'Catalogue'), h('h1', null, 'Media library'), h('p', null, 'Sync images and videos from all Cloudinary folders, then reuse them for products.')), h('div', { class: 'actions' }, sync, canManage ? upload : null)),
       file, h('div', { class: 'toolbar' }, search, typeFilter),
       h('div', { class: 'card card-pad' }, grid, status, h('div', { class: 'actions' }, previous, next)));
   } });

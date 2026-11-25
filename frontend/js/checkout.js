@@ -8,7 +8,7 @@
   const search = $('#locationSearch'), list = $('#locationList'), selectedBox = $('#selectedLocation'), locateStatus = $('#locateStatus'), locateButton = $('#useLocation');
   const paymentBox = $('#paymentOptions'), paymentNote = $('#paymentNote'), formError = $('#formError'), placeButton = $('#placeOrder');
   const state = { locations: [], location: null, source: null, gps: null, payment: null, loadFailed: false, offline: false, submitting: false, active: -1, matches: [], catalogueReady: !storefrontCatalogueLoading };
-  const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa', paystack: 'Pay online (Paystack)' };
+  const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa', paystack: 'Paystack (legacy order)' };
   const STATUS_LABELS = { pay_on_delivery: 'Due on delivery', pending: 'Awaiting payment', awaiting_delivery_confirmation: 'Awaiting delivery fee confirmation', paid: 'Paid', failed: 'Payment not completed' };
 
   const feeText = loc => loc.fee === 0 ? 'Free' : typeof loc.fee === 'number' ? formatMoney(loc.fee) : 'Fee to be confirmed';
@@ -17,9 +17,6 @@
   const feePending = () => !state.location || state.location.fee === null;
   const allowedPayments = () => {
     const methods = ['mpesa'];
-    // Paystack charges the full order total, so only offer it when the delivery
-    // fee is already known and the server can calculate the exact amount.
-    if (state.location && typeof state.location.fee === 'number') methods.push('paystack');
     if (state.location && state.location.deliveryType === 'nairobi_direct' && state.location.paymentOnDelivery) methods.unshift('pod');
     return methods;
   };
@@ -76,8 +73,7 @@
     const podReason = !loc ? 'Choose a listed delivery area to pay on delivery.' : loc.deliveryType === 'parcel' ? 'Not available for parcel delivery.' : 'Not available for this destination.';
     const options = [
       ['pod', 'Pay on delivery', 'Pay when your order arrives.'],
-      ['mpesa', 'M-Pesa', 'We’ll send payment details to your phone after you place the order.'],
-      ['paystack', 'Pay online with Paystack', 'Pay securely by card or M-Pesa. You’ll be redirected to Paystack to complete payment.']
+      ['mpesa', 'M-Pesa', 'We’ll send payment details to your phone after you place the order.']
     ];
     paymentBox.innerHTML = options.map(([id, title, text]) => {
       const enabled = allowed.includes(id);
@@ -85,8 +81,7 @@
     }).join('');
     paymentNote.textContent = !loc ? 'Pick your area above for the exact delivery fee. If it isn’t listed, enter your address and we’ll confirm the fee with you.'
       : loc.deliveryType === 'parcel' ? 'Parcel delivery outside Nairobi is paid in advance by M-Pesa.'
-      : loc.deliveryType === 'manual_review' ? 'We’ll confirm delivery with you first. Pay by M-Pesa once the fee is agreed.'
-      : state.payment === 'paystack' ? 'Your payment is processed securely by Paystack. Your order is confirmed after payment is verified.' : '';
+      : loc.deliveryType === 'manual_review' ? 'We’ll confirm delivery with you first. Pay by M-Pesa once the fee is agreed.' : '';
   }
 
   const renderAll = () => { renderSelected(); renderPayments(); renderSummary(); };
@@ -252,7 +247,6 @@
     if (f.name.value.trim().length < 2) errors.name = 'Enter your full name.';
     if (!normalisePhone(f.phone.value)) errors.phone = 'Enter a valid Kenyan phone number, for example 0712 345 678.';
     if (f.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.value.trim())) errors.email = 'Enter a valid email address or leave it blank.';
-    if (state.payment === 'paystack' && !f.email.value.trim()) errors.email = 'Enter your email address to pay securely with Paystack.';
     if (!allowedPayments().includes(state.payment)) errors.payment = 'Choose a payment method.';
     if (!f.termsAccepted.checked) errors.termsAccepted = 'Please accept the Terms & Conditions to place your order.';
     return errors;

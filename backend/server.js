@@ -131,7 +131,27 @@ const MONGODB_URI = process.env.MONGODB_URI;
 
 app.listen(PORT, () => console.log(`M&M Luxe House running at http://localhost:${PORT}`));
 mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 8000 })
-  .then(async () => { const added = await seedDeliveryLocations(); await connectCache(); console.log(`Database connected. Delivery locations ready${added ? ` (${added} added)` : ''}.`); })
+  .then(async () => {
+    const added = await seedDeliveryLocations();
+    await connectCache();
+    console.log(`Database connected. Delivery locations ready${added ? ` (${added} added)` : ''}.`);
+
+    // Keep MongoDB's image library refreshed from Cloudinary. Cloudinary stores
+    // the files; MongoDB stores the URLs and metadata read by the admin gallery.
+    const { getCloudinaryConfig, syncCloudinaryAssets } = require('./services/cloudinaryLibrary');
+    const syncLibrary = async label => {
+      try {
+        getCloudinaryConfig();
+        const result = await syncCloudinaryAssets({ shopId: null, maxAssets: 100000 });
+        console.log(`Cloudinary ${label}: ${result.imported} imported, ${result.updated} refreshed, ${result.scanned} scanned${result.truncated ? ' (100,000 item safety limit reached)' : ''}.`);
+      } catch (error) {
+        console.error(`Cloudinary ${label} failed: ${error.message}`);
+      }
+    };
+    void syncLibrary('initial sync');
+    const syncTimer = setInterval(() => { void syncLibrary('scheduled sync'); }, 20 * 60 * 1000);
+    if (typeof syncTimer.unref === 'function') syncTimer.unref();
+  })
   .catch(error => console.error(`Database unavailable, storefront will run but checkout is disabled: ${error.message}`));
 
 process.on('SIGTERM', () => { void closeCache().finally(() => process.exit(0)); });

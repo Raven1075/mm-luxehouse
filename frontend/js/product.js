@@ -58,18 +58,21 @@ function descriptionWithoutLegacyKeyFeatures(value) {
   }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-function getProductDetailAction(product, selectedColor, selectedVariant, imageSource) {
+function getProductDetailAction(product, selectedColor, selectedVariant) {
   const option = selectedVariant ? ` and would like to know more about the ${selectedVariant}` : '';
-  const page = new URL(`/share/product/${encodeURIComponent(product.id)}`, window.location.origin).href;
+  // The Open Graph preview endpoint lives on the Render backend, not necessarily
+  // on the storefront's origin. WhatsApp's crawler must reach this exact host.
+  const shareBase = 'https://mm-luxehouse-1.onrender.com';
+  const page = `${shareBase}/share/product/${encodeURIComponent(product.id)}`;
   const details = [
     `Hello M&M Luxe House! I'm interested in ${product.name}${option}. Please confirm availability.`,
     `Colour: ${selectedColor || 'Not specified'}`,
     `Price: ${formatMoney(selectedVariant ? selectedVariant.salePrice : product.salePrice)}`,
     `Product details and photo: ${page}`
   ].join('\n\n');
-  // The share URL returns server-rendered Open Graph metadata so WhatsApp can
-  // build a product-image preview, then redirects customers to the product page.
-  return `https://wa.me/254790056640?text=${encodeURIComponent(details)}`;
+  // Use WhatsApp's explicit send-to-number URL. This opens the business chat
+  // directly instead of invoking the device's generic share/contact chooser.
+  return `https://api.whatsapp.com/send?phone=254790056640&text=${encodeURIComponent(details)}`;
 }
 
 function renderProductPage() {
@@ -185,12 +188,8 @@ function renderProductPage() {
     enquireButton.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, initialImage);
     enquireButton.target = '_blank';
     enquireButton.rel = 'noopener noreferrer';
-    enquireButton.addEventListener('click', event => {
-      // Always open the business chat directly; never invoke the Android share sheet.
-      event.preventDefault();
-      const whatsappUrl = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, heroImage?.currentSrc || heroImage?.src || initialImage);
-      window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-    });
+    // Let the real anchor navigation handle the WhatsApp universal link. Avoid
+    // window.open/navigator.share, which can trigger Android's generic chooser.
   }
 
   if (!detailProduct.variationsEnabled) {
