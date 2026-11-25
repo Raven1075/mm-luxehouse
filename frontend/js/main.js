@@ -143,12 +143,16 @@ function renderHomepageCollections() {
   const categoryGrid = document.querySelector('[data-category-showcase]');
   if (categoryGrid) {
     const available = [...new Set((categories || []).filter(name => name && name !== 'All'))];
-    // Keep collection labels in their normal order, but choose a fresh catalogue image
-    // for each collection on every page load so the showcase feels newly curated.
+    // Keep collection labels in their normal order, but randomize the product image
+    // used for each collection on every page load. Avoid reusing the same image twice.
+    const usedImageUrls = new Set();
     const cards = available.map((name, index) => {
       const matching = products.filter(product => product.category === name && product.image);
       if (!matching.length) return '';
-      const product = matching[Math.floor(Math.random() * matching.length)];
+      const unused = matching.filter(product => !usedImageUrls.has(product.image));
+      const pool = unused.length ? unused : matching;
+      const product = pool[Math.floor(Math.random() * pool.length)];
+      usedImageUrls.add(product.image);
       const displayName = /watch/i.test(name) ? 'Timepieces' : name;
       return `<a class="collection-card" href="products.html?category=${encodeURIComponent(name)}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
     }).filter(Boolean).slice(0, 2);

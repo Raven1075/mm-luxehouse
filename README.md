@@ -83,3 +83,17 @@ The authenticated diagnostic endpoint is `GET /api/admin/images/status`; it repo
 - Removed Paystack from new checkout payment options and server-side payment eligibility. Customers can use M-Pesa, and Pay on Delivery where the delivery zone allows it. Existing historical Paystack orders remain readable in admin and can still be reconciled through legacy records.
 - Increased key storefront typography on desktop screens (1024px and wider).
 - Restyled collection navigation links such as View All Timepieces, Explore All Scents and View All into prominent filled call-to-action buttons.
+
+### Render / MongoDB connection recovery
+
+The backend now uses the platform DNS resolver (important for MongoDB Atlas SRV records) and retries the initial MongoDB connection every five seconds instead of remaining permanently unavailable after one failed startup attempt. Check `GET /api/health`: `database` must be `connected` and `cloudinary` must be `configured` before running an image-library sync.
+
+The admin Content Security Policy is delivered as an HTTP response header by Vercel. The `frame-ancestors` directive is intentionally not placed in a `<meta>` policy because browsers ignore it there.
+
+## Latest storefront update (25 November 2026)
+
+- Shop by Collection uses two full-bleed product images with complementary diagonal clipping, no divider, and independent clipping to prevent image bleed.
+- Collection imagery is randomized on each page load, avoiding duplicate image picks where possible.
+- Desktop typography and collection navigation buttons are larger and more prominent.
+- Paystack checkout, verification, and webhook endpoints are removed. Historical Paystack orders remain readable in admin reports and receipts.
+- Storefront asset URLs have a new version token to force updated CSS and JavaScript to load after deployment.

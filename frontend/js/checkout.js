@@ -367,30 +367,7 @@
     renderAll();
   }
 
-  async function handlePaystackReturn(reference) {
-    form.hidden = true; summary.hidden = true; emptyState.hidden = true;
-    confirmation.hidden = false;
-    confirmation.innerHTML = '<p class="eyebrow">PAYMENT CHECK</p><h2>Confirming your payment…</h2><p class="confirm-text">Please wait while we check your payment securely.</p>';
-    try {
-      const response = await fetch('/api/orders/paystack/verify', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reference })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data.order) { showConfirmation(data.order); return; }
-      throw new Error(data.message || 'We couldn’t confirm the payment yet.');
-    } catch (error) {
-      confirmation.innerHTML = `<p class="eyebrow">PAYMENT CHECK</p><h2>We’re still checking your payment.</h2><p class="confirm-text">${esc(error.message || 'Please try again in a moment. If you have already paid, don’t make another payment. Contact us for help.')}</p><button type="button" class="btn btn-primary" id="retryPaymentCheck">Check payment again</button><a class="card-link" href="https://wa.me/254790056640?text=${encodeURIComponent('Hello M&M Luxe House, please help me confirm my Paystack payment. Reference: ' + reference)}" target="_blank" rel="noopener">Contact us on WhatsApp</a>`;
-      $('#retryPaymentCheck')?.addEventListener('click', () => handlePaystackReturn(reference));
-    }
-  }
-
   function init() {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('paystack') === 'return' && params.get('reference')) {
-      void handlePaystackReturn(params.get('reference'));
-      return;
-    }
     const desktop = window.matchMedia('(min-width: 901px)');
     const details = summary.querySelector('details');
     const syncSummary = () => { if (desktop.matches) details.open = true; };

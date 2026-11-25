@@ -7,7 +7,7 @@ const router = express.Router();
 
 router.get('/', async (req, res, next) => {
   try {
-    res.set('Cache-Control', 'private, max-age=15, stale-while-revalidate=30');
+    res.set('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
     const isHomeView = req.query.view === 'home';
     const cacheKey = isHomeView ? STOREFRONT_HOME_CATALOGUE_KEY : STOREFRONT_CATALOGUE_KEY;
     const cached = await getJson(cacheKey);

@@ -12,48 +12,6 @@ const { invalidateStorefrontCatalogue } = require('../services/cache');
 
 const router = express.Router();
 
-async function paystackRequest(endpoint, options = {}) {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
-  if (!secret) throw Object.assign(new Error('Online payments are not configured yet.'), { status: 503 });
-  const response = await fetch(`https://api.paystack.co${endpoint}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      'Content-Type': 'application/json',
-      ...(options.headers || {})
-    }
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload.status !== true) {
-    throw Object.assign(new Error(payload.message || 'Paystack could not start the payment. Please try again.'), { status: 502 });
-  }
-  return payload.data;
-}
-
-async function verifyPaystackPayment(reference) {
-  const data = await paystackRequest(`/transaction/verify/${encodeURIComponent(reference)}`, { method: 'GET' });
-  return data;
-}
-
-async function markPaystackPaid(reference, data) {
-  const order = await Order.findOne({ 'payment.reference': reference, 'payment.method': 'paystack' });
-  if (!order) return null;
-  const expectedAmount = Math.round(Number(order.total) * 100);
-  if (data.status !== 'success' || data.currency !== 'KES' || Number(data.amount) !== expectedAmount) {
-    return { order, verified: false };
-  }
-  if (data.customer && data.customer.email && order.customer.email && data.customer.email.toLowerCase() !== order.customer.email.toLowerCase()) {
-    return { order, verified: false };
-  }
-  if (order.payment.status !== 'paid') {
-    order.payment.status = 'paid';
-    order.payment.channel = data.channel || '';
-    order.payment.paidAt = data.paid_at ? new Date(data.paid_at) : new Date();
-    await order.save();
-  }
-  return { order, verified: true };
-}
-
 // Small in-memory limiter: 12 order attempts per IP per 10 minutes.
 const hits = new Map();
 function limiter(req, res, next) {
@@ -114,17 +72,4 @@ router.post('/', limiter, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/paystack/verify', async (req, res, next) => {
-  try {
-    const reference = typeof req.body.reference === 'string' ? req.body.reference.trim() : '';
-    if (!reference || reference.length > 120) return res.status(400).json({ message: 'We couldn’t identify that payment. Please contact the shop for help.' });
-    const data = await verifyPaystackPayment(reference);
-    const result = await markPaystackPaid(reference, data);
-    if (!result) return res.status(404).json({ message: 'We couldn’t find an order for that payment. Please contact the shop.' });
-    const { _id, __v, ...order } = result.order.toObject();
-    return res.json({ order, verified: result.verified });
-  } catch (error) { next(error); }
-});
-
 module.exports = router;
-module.exports.markPaystackPaid = markPaystackPaid;

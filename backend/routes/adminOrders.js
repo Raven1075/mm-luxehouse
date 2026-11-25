@@ -99,9 +99,6 @@ router.patch('/:id', requirePermission('orders:manage'), async (req, res, next) 
     if (body.paymentStatus !== undefined) {
       if (!PAYMENT_STATUSES.includes(body.paymentStatus)) return res.status(400).json({ message: 'That payment status is not valid.' });
       if (order.status === 'cancelled' && body.paymentStatus === 'paid') return res.status(409).json({ message: 'A cancelled order cannot be marked as paid.' });
-      if (body.paymentStatus === 'paid' && order.payment.method === 'paystack' && order.payment.status !== 'paid') {
-        return res.status(409).json({ message: 'Paystack payments are confirmed automatically. Refresh the order after payment verification.' });
-      }
       if (body.paymentStatus === 'paid' && order.payment.status !== 'paid' && order.payment.method === 'mpesa') {
         const reference = typeof body.paymentReference === 'string' ? body.paymentReference.trim() : '';
         if (reference && !/^[a-z0-9]{6,20}$/i.test(reference)) return res.status(400).json({ message: 'Enter a valid 6 to 20 character payment reference.' });

@@ -56,8 +56,10 @@ async function invalidateStorefrontCatalogue() {
   catch (error) { console.warn(`Redis cache invalidation failed: ${error.message}`); }
 }
 
+function isRedisReady() { return Boolean(ready && client?.isReady); }
+
 async function closeCache() {
   if (client?.isOpen) await client.quit();
 }
 
-module.exports = { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, connectCache, getJson, setJson, invalidateStorefrontCatalogue, closeCache };
+module.exports = { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, connectCache, getJson, setJson, invalidateStorefrontCatalogue, isRedisReady, closeCache };

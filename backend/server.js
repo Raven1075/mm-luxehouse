@@ -1,13 +1,10 @@
-const dns = require('node:dns');
-dns.setServers(['8.8.8.8', '8.8.4.4']);
-
 const express = require('express');
 const path = require('path');
 const mongoose = require('mongoose');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const { seedDeliveryLocations } = require('./services/seed');
-const { connectCache, closeCache } = require('./services/cache');
+const { connectCache, closeCache, isRedisReady } = require('./services/cache');
 const optimizedAssets = require('./middleware/optimizedAssets');
 
 const app = express();
@@ -32,44 +29,32 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   next();
 });
-// Preserve the exact raw bytes for Paystack webhook signature verification.
-app.use('/api/payments/paystack/webhook', express.raw({ type: 'application/json', limit: '100kb' }));
 app.use(express.json({ limit: '50kb' }));
 app.use(express.urlencoded({ extended: true }));
 
 const requireDatabase = (req, res, next) => mongoose.connection.readyState === 1 ? next() : res.status(503).json({ error: 'database_unavailable', message: 'The database is temporarily unavailable. Wait for the backend to reconnect, then retry.' });
 
 app.get('/favicon.ico', (req, res) => res.sendFile(logoPath));
-app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'M&M Luxe House', database: mongoose.connection.readyState === 1 ? 'connected' : 'unavailable', cache: process.env.REDIS_URL ? 'redis-configured' : 'disabled' }));
+app.get('/api/health', (req, res) => {
+  const databaseReady = mongoose.connection.readyState === 1;
+  let cloudinaryConfigured = false;
+  try {
+    require('./services/cloudinaryLibrary').getCloudinaryConfig();
+    cloudinaryConfigured = true;
+  } catch (_) { /* Health output reports configuration state, never secret values. */ }
+  res.json({
+    status: databaseReady ? 'ok' : 'degraded',
+    app: 'M&M Luxe House',
+    database: databaseReady ? 'connected' : 'unavailable',
+    databaseState: mongoose.connection.readyState,
+    cloudinary: cloudinaryConfigured ? 'configured' : 'missing_configuration',
+    cache: isRedisReady() ? 'redis' : 'memory'
+  });
+});
 app.use('/api/delivery', requireDatabase, require('./routes/delivery'));
 const ordersRouter = require('./routes/orders');
 app.use('/api/orders', requireDatabase, ordersRouter);
 
-// Paystack notifies the backend directly when a payment succeeds. Never trust
-// an unsigned webhook or mark an order paid from a browser redirect alone.
-app.post('/api/payments/paystack/webhook', requireDatabase, async (req, res) => {
-  try {
-    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
-    const signature = req.get('Paystack-Signature') || req.get('X-Paystack-Signature') || '';
-    const signingSecret = process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY || '';
-    if (!signingSecret || !signature) return res.status(401).send('Invalid signature');
-    const expected = require('node:crypto').createHmac('sha512', signingSecret).update(rawBody).digest('hex');
-    const supplied = Buffer.from(signature, 'hex');
-    const calculated = Buffer.from(expected, 'hex');
-    if (supplied.length !== calculated.length || !require('node:crypto').timingSafeEqual(supplied, calculated)) {
-      return res.status(401).send('Invalid signature');
-    }
-    const event = JSON.parse(rawBody.toString('utf8'));
-    if (event.event === 'charge.success' && event.data && event.data.reference) {
-      const result = await ordersRouter.markPaystackPaid(event.data.reference, event.data);
-      if (!result) return res.status(503).send('Order not found yet');
-    }
-    return res.sendStatus(200);
-  } catch (error) {
-    console.error('Paystack webhook could not be processed:', error.message);
-    return res.sendStatus(500);
-  }
-});
 app.use('/api/catalogue', requireDatabase, require('./routes/catalogue'));
 
 // WhatsApp/social preview endpoint. Social crawlers do not execute the storefront
@@ -130,29 +115,74 @@ const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI;
 
 app.listen(PORT, () => console.log(`M&M Luxe House running at http://localhost:${PORT}`));
-mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 8000 })
-  .then(async () => {
+
+let databaseInitializationComplete = false;
+let cloudinarySyncTimer = null;
+let cloudinarySyncInFlight = false;
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function syncCloudinaryLibrary(label) {
+  if (cloudinarySyncInFlight || mongoose.connection.readyState !== 1) return;
+  cloudinarySyncInFlight = true;
+  try {
+    const { getCloudinaryConfig, syncCloudinaryAssets } = require('./services/cloudinaryLibrary');
+    getCloudinaryConfig();
+    const result = await syncCloudinaryAssets({ shopId: null, maxAssets: 100000 });
+    console.log(`Cloudinary ${label}: ${result.imported} imported, ${result.updated} refreshed, ${result.scanned} scanned${result.truncated ? ' (100,000 item safety limit reached)' : ''}.`);
+  } catch (error) {
+    console.error(`Cloudinary ${label} failed: ${error.message}`);
+  } finally {
+    cloudinarySyncInFlight = false;
+  }
+}
+
+async function initializeDatabaseFeatures() {
+  if (databaseInitializationComplete) return;
+  try {
     const added = await seedDeliveryLocations();
     await connectCache();
     console.log(`Database connected. Delivery locations ready${added ? ` (${added} added)` : ''}.`);
+    databaseInitializationComplete = true;
+    void syncCloudinaryLibrary('initial sync');
+    if (!cloudinarySyncTimer) {
+      cloudinarySyncTimer = setInterval(() => void syncCloudinaryLibrary('scheduled sync'), 20 * 60 * 1000);
+      if (typeof cloudinarySyncTimer.unref === 'function') cloudinarySyncTimer.unref();
+    }
+  } catch (error) {
+    console.error(`Database initialization task failed: ${error.message}`);
+  }
+}
 
-    // Keep MongoDB's image library refreshed from Cloudinary. Cloudinary stores
-    // the files; MongoDB stores the URLs and metadata read by the admin gallery.
-    const { getCloudinaryConfig, syncCloudinaryAssets } = require('./services/cloudinaryLibrary');
-    const syncLibrary = async label => {
-      try {
-        getCloudinaryConfig();
-        const result = await syncCloudinaryAssets({ shopId: null, maxAssets: 100000 });
-        console.log(`Cloudinary ${label}: ${result.imported} imported, ${result.updated} refreshed, ${result.scanned} scanned${result.truncated ? ' (100,000 item safety limit reached)' : ''}.`);
-      } catch (error) {
-        console.error(`Cloudinary ${label} failed: ${error.message}`);
-      }
-    };
-    void syncLibrary('initial sync');
-    const syncTimer = setInterval(() => { void syncLibrary('scheduled sync'); }, 20 * 60 * 1000);
-    if (typeof syncTimer.unref === 'function') syncTimer.unref();
-  })
-  .catch(error => console.error(`Database unavailable, storefront will run but checkout is disabled: ${error.message}`));
+async function connectDatabaseWithRetry() {
+  if (!MONGODB_URI) {
+    console.error('MONGODB_URI is missing. Add it to the Render backend environment; database connection will be retried.');
+  }
+  while (true) {
+    if (mongoose.connection.readyState === 1) {
+      await initializeDatabaseFeatures();
+      return;
+    }
+    try {
+      if (!MONGODB_URI) throw new Error('MONGODB_URI is not configured.');
+      console.log('Connecting to MongoDB Atlas…');
+      await mongoose.connect(MONGODB_URI, {
+        serverSelectionTimeoutMS: 10000,
+        connectTimeoutMS: 10000,
+        maxPoolSize: 10
+      });
+      console.log('MongoDB connection established.');
+      await initializeDatabaseFeatures();
+      return;
+    } catch (error) {
+      console.error(`MongoDB connection failed: ${error.message}. Retrying in 5 seconds.`);
+      await wait(5000);
+    }
+  }
+}
+
+mongoose.connection.on('disconnected', () => console.warn('MongoDB connection lost; Mongoose will attempt to reconnect.'));
+mongoose.connection.on('reconnected', () => console.log('MongoDB connection restored.'));
+void connectDatabaseWithRetry();
 
 process.on('SIGTERM', () => { void closeCache().finally(() => process.exit(0)); });
 process.on('SIGINT', () => { void closeCache().finally(() => process.exit(0)); });

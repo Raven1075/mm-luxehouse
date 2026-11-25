@@ -126,7 +126,7 @@
       const reference = h('input', { type: 'text', maxlength: '20', placeholder: 'e.g. SBK4X9Q2AB', 'aria-label': 'M-Pesa reference' });
       const blocks = [head, method];
       if (reason) blocks.push(h('p', { class: 'muted small mt' }, reason));
-      else if (canManage && payment.method !== 'paystack') {
+      else if (canManage) {
         blocks.push(h('div', { class: 'mt' }));
         if (payment.method === 'mpesa') blocks.push(ui.field({ label: 'M-Pesa reference (optional)', control: reference, hint: '6 to 20 letters or digits from the M-Pesa confirmation message.' }));
         blocks.push(h('button', { class: 'btn block', type: 'button', onclick: async () => {
