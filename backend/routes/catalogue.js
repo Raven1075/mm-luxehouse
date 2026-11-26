@@ -1,9 +1,23 @@
 const express = require('express');
 const { publicStorefrontCatalogue, publicHomeCatalogue, publicProduct } = require('../services/catalogue');
 const Product = require('../models/Product');
+const Brand = require('../models/Brand');
 const { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, getJson, setJson } = require('../services/cache');
 
 const router = express.Router();
+
+// Public, read-only brand data for storefront brand tiles. Only active brands
+// belonging to the public storefront are exposed; admin routes remain protected.
+router.get('/brands', async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=600');
+    const brands = await Brand.find({ shopId: null, active: true })
+      .select('name slug category logo featured sortOrder')
+      .sort({ featured: -1, sortOrder: 1, name: 1 })
+      .lean();
+    res.json({ brands });
+  } catch (error) { next(error); }
+});
 
 router.get('/', async (req, res, next) => {
   try {

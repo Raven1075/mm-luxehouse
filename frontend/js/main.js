@@ -227,11 +227,28 @@ function setupHomepageCarousel(grid, loop = false) {
   measure(true);
 }
 
-function brandLogoInitials(brand) {
-  const words = String(brand || '').trim().split(/\s+/).filter(Boolean);
-  const meaningful = words.filter(word => !/^(the|and|of|de|la)$/i.test(word));
-  if (meaningful.length > 1) return meaningful.slice(0, 3).map(word => Array.from(word)[0]).join('').toUpperCase();
-  return Array.from((meaningful[0] || words[0] || 'BR').replace(/[^\p{L}\p{N}]/gu, '')).slice(0, 2).join('').toUpperCase() || 'BR';
+let storefrontBrands = [];
+let storefrontBrandsLoaded = false;
+
+async function loadStorefrontBrands() {
+  if (storefrontBrandsLoaded) return;
+  storefrontBrandsLoaded = true;
+  try {
+    const response = await fetch('/api/catalogue/brands', { cache: 'no-store' });
+    const body = await response.json();
+    storefrontBrands = response.ok && Array.isArray(body.brands) ? body.brands : [];
+  } catch { storefrontBrands = []; }
+  if (!storefrontCatalogueLoading) renderHomepageCollections();
+}
+
+function safeBrandLogoUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return '';
+    return url.href;
+  } catch { return ''; }
 }
 
 function renderHomepageCollections() {
@@ -268,9 +285,8 @@ function renderHomepageCollections() {
     const link = section.querySelector(`[data-collection-link="${key}"]`);
     if (link) link.href = `products.html?collection=${key}`;
 
-    // Build brand shortcuts from the live catalogue, scoped to this collection.
-    // The exact brand value is carried in the URL so the shop's existing brand
-    // filter opens with the requested brand already selected.
+    // Build shortcuts from live catalogue products, then enrich them with the
+    // official logo URL maintained in Admin → Brands.
     const brandHost = section.querySelector(`[data-home-brand-grid="${key}"]`) || (() => {
       const host = document.createElement('div');
       host.className = 'home-shop-brands';
@@ -285,13 +301,23 @@ function renderHomepageCollections() {
       const keyName = brand.toLocaleLowerCase();
       if (!brandMap.has(keyName)) brandMap.set(keyName, brand);
     });
-    const brands = [...brandMap.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+    const brandRecords = new Map(storefrontBrands.map(item => [String(item.name || '').trim().toLocaleLowerCase(), item]));
+    const brands = [...brandMap.values()].map(name => ({ name, record: brandRecords.get(name.toLocaleLowerCase()) }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
     brandHost.hidden = brands.length === 0;
-    brandHost.innerHTML = brands.length ? `<div class="home-shop-brands-heading"><span class="eyebrow">CURATED LABELS</span><h3>Shop by <em>brand.</em></h3></div><div class="home-brand-grid">${brands.map(brand => {
+    brandHost.innerHTML = brands.length ? `<details class="home-shop-brands-details"><summary class="home-shop-brands-heading"><span class="home-shop-brands-title"><span class="eyebrow">CURATED LABELS</span><strong>Shop by <em>brand.</em></strong></span><span class="home-shop-brands-toggle" aria-hidden="true"></span></summary><div class="home-brand-grid">${brands.map(({ name: brand, record }) => {
       const params = new URLSearchParams({ collection: key, brand });
-      const initials = brandLogoInitials(brand);
-      return `<a class="home-brand-tile" href="products.html?${params.toString()}" aria-label="Shop ${escapeHtml(brand)} ${key === 'timepieces' ? 'timepieces' : 'fragrances'}"><span class="home-brand-logo" aria-hidden="true"><span>${escapeHtml(initials)}</span></span><strong class="home-brand-wordmark">${escapeHtml(brand)}</strong><small>EXPLORE ↗</small></a>`;
-    }).join('')}</div>` : '';
+      const logo = safeBrandLogoUrl(record?.logo);
+      const logoMarkup = logo
+        ? `<span class="home-brand-logo"><img src="${escapeHtml(logo)}" alt="${escapeHtml(brand)} logo" loading="lazy" decoding="async"><span class="home-brand-logo-fallback" aria-hidden="true" hidden>${escapeHtml(brand.slice(0, 2).toUpperCase())}</span></span>`
+        : `<span class="home-brand-logo home-brand-logo-missing" aria-hidden="true"><span>${escapeHtml(brand.slice(0, 2).toUpperCase())}</span></span>`;
+      return `<a class="home-brand-tile" href="products.html?${params.toString()}" aria-label="Shop ${escapeHtml(brand)} ${key === 'timepieces' ? 'timepieces' : 'fragrances'}">${logoMarkup}<strong class="home-brand-wordmark">${escapeHtml(brand)}</strong><small>EXPLORE ↗</small></a>`;
+    }).join('')}</div></details>` : '';
+    brandHost.querySelectorAll('.home-brand-logo img').forEach(image => image.addEventListener('error', () => {
+      image.hidden = true;
+      const fallback = image.nextElementSibling;
+      if (fallback) fallback.hidden = false;
+    }, { once: true }));
 
     const moreCard = `<a class="homepage-collection-more" href="products.html?collection=${key}"><span>Explore the full collection</span><strong>View all ${key === 'timepieces' ? 'timepieces' : 'scents'} →</strong></a>`;
     grid.innerHTML = visible.map(productCard).join('') + moreCard;
@@ -365,6 +391,8 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
 });
 document.querySelectorAll('[data-order-whatsapp]').forEach(button => button.addEventListener('click', () => { if (!cart.length) { showToast('Your bag is empty'); return; } const resolved = cart.map(item => resolveCartItem(item, getProductById)); if (resolved.some(line => !line.valid)) { showToast('Please review the items in your bag before ordering'); return; } const lines = resolved.map(line => `${line.item.qty}× ${line.product.name}${line.item.variant ? ` (${line.item.variant})` : ''} · ${formatMoney(line.lineTotal)}`); const message = encodeURIComponent(`Hello M&M Luxe House! I'm interested in the items in my shopping cart. Could you please assist me with placing my order?\n\n${lines.join('\n')}\n\nCart total: ${formatMoney(cartSubtotal())}`); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
 document.querySelectorAll('.whatsapp-float').forEach(link => link.addEventListener('click', event => { event.preventDefault(); const message = encodeURIComponent("Hello M&M Luxe House! I'd like to make an enquiry about your products. Could you please assist me?"); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
+
+loadStorefrontBrands();
 
 document.addEventListener('mm-luxe-catalogue-loaded', () => {
   // Keep old/unresolvable rows visible for customer review; never silently drop them.
