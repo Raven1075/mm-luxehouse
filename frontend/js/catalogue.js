@@ -11,7 +11,8 @@ const requestedCategory = parameters.get('category') || '';
 let activeCategory = categories.includes(requestedCategory) ? requestedCategory : 'All';
 let searchTerm = parameters.get('q') || '';
 const activeLabel = parameters.get('label') || '';
-const activeCollection = parameters.get('collection') || '';
+const requestedCollection = String(parameters.get('collection') || '').trim().toLowerCase();
+const activeCollection = ['timepieces', 'scents'].includes(requestedCollection) ? requestedCollection : '';
 const searchSuggestions = document.createElement('datalist');
 searchSuggestions.id = 'catalogue-search-suggestions';
 [...new Set(products.flatMap(product => [product.name, product.brand, product.productType, product.watchType, product.gender]).filter(Boolean))].sort().forEach(value => { const option = document.createElement('option'); option.value = value; searchSuggestions.appendChild(option); });
@@ -41,7 +42,7 @@ function renderCatalogue() {
   catalogueSearch.value = searchTerm;
   let visible = products.filter(product => activeCategory === 'All' || product.category === activeCategory)
     .filter(product => !activeLabel || product.labels?.includes(activeLabel))
-    .filter(product => !activeCollection || productCollectionType(product) === activeCollection)
+    .filter(product => !activeCollection || (product.collectionType || productCollectionType(product)) === activeCollection)
     .filter(product => !brandFilter.value || product.brand === brandFilter.value)
     .filter(product => !typeFilter.value || product.watchType === typeFilter.value)
     .filter(product => !genderFilter.value || product.gender === genderFilter.value)

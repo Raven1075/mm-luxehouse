@@ -134,12 +134,10 @@ function renderProductGrids() {
     const section = grid.closest('[data-product-section]');
     if (section) section.hidden = set.length === 0;
     const items = set.slice(0, Math.max(limit, 5));
-    const href = label ? `products.html?label=${encodeURIComponent(label)}` : 'products.html';
-    const title = label === 'new' ? 'New arrivals' : label === 'limited' ? 'Limited edition' : label === 'hot_deals' ? 'Hot deals' : label === 'best_selling' ? 'Best sellers' : 'the collection';
-    const arrow = `<a class="homepage-scroll-more" href="${href}" aria-label="Explore all ${title}" title="Explore all ${title}"><span aria-hidden="true">→</span></a>`;
-    grid.innerHTML = items.map(productCard).join('') + arrow;
-    setupHomepageCarousel(grid, false);
-    setupHomepageMoreArrow(grid);
+    // Promotional carousels remain continuous; only the dedicated Timepieces
+    // and Scents collections show the collection-navigation arrow.
+    grid.innerHTML = items.map(productCard).join('');
+    setupHomepageCarousel(grid, true);
   });
   if (!storefrontCatalogueLoading) renderHomepageCollections();
 }
@@ -147,14 +145,30 @@ function renderProductGrids() {
 function setupHomepageMoreArrow(grid) {
   if (!grid || grid.dataset.moreArrowReady === 'true') return;
   grid.dataset.moreArrowReady = 'true';
+  let navigating = false;
   const update = () => {
-    if (!window.matchMedia('(max-width: 700px)').matches) return;
+    const isMobile = window.matchMedia('(max-width: 700px)').matches;
+    if (!isMobile) {
+      grid.classList.remove('homepage-more-ready');
+      return;
+    }
     const fifth = grid.querySelectorAll(':scope > .product-card')[4];
     const arrow = grid.querySelector('.homepage-scroll-more');
     if (!fifth || !arrow) return;
     const gridRect = grid.getBoundingClientRect();
     const fifthRect = fifth.getBoundingClientRect();
-    grid.classList.toggle('homepage-more-ready', fifthRect.left <= gridRect.left + 32);
+    const ready = fifthRect.left <= gridRect.left + 32;
+    grid.classList.toggle('homepage-more-ready', ready);
+
+    // Swiping past the fifth product and onto the arrow opens the collection.
+    // The arrow remains independently tappable for shoppers who prefer that.
+    if (!ready || navigating) return;
+    const arrowRect = arrow.getBoundingClientRect();
+    const arrowReached = arrowRect.left <= gridRect.right - Math.min(20, arrowRect.width / 2);
+    if (arrowReached) {
+      navigating = true;
+      window.location.assign(arrow.href);
+    }
   };
   grid.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
@@ -191,12 +205,8 @@ function renderHomepageCollections() {
       // The image always belongs to its own category; cards remain independent.
       const product = matching[Math.floor(Math.random() * matching.length)];
       const image = product.image || product.images[0];
-      const categoryName = String(name).toLowerCase();
-      const collection = /watch|timepiece|clock|horology/.test(categoryName)
-        ? 'timepieces'
-        : /perfume|parfum|fragrance|scent|cologne/.test(categoryName)
-          ? 'scents'
-          : '';
+      const collection = productCollectionType({ category: name })
+        || productCollectionType(matching[0]);
       const displayName = collection === 'timepieces' ? 'Timepieces'
         : collection === 'scents' ? 'The Scent Edit' : name;
       const destination = collection

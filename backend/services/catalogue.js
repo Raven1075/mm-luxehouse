@@ -2,6 +2,7 @@ const Product = require('../models/Product');
 const Category = require('../models/Category');
 const Brand = require('../models/Brand');
 const fallbackCatalogue = require('../../frontend/js/products.js');
+const { productCollectionType } = fallbackCatalogue;
 
 function normaliseKeyFeatures(value) {
   const entries = Array.isArray(value)
@@ -81,7 +82,13 @@ function publicProduct(product, categoryNames) {
     productType: product.productType || product.watchType || '',
     watchType: product.productType || product.watchType || '',
     gender: product.gender || '',
-    attributes: product.attributes instanceof Map ? Object.fromEntries(product.attributes) : (product.attributes || {})
+    attributes: product.attributes instanceof Map ? Object.fromEntries(product.attributes) : (product.attributes || {}),
+    collectionType: productCollectionType({
+      category,
+      productType: product.productType || product.watchType || '',
+      watchType: product.productType || product.watchType || '',
+      attributes: product.attributes instanceof Map ? Object.fromEntries(product.attributes) : (product.attributes || {})
+    })
   };
 }
 

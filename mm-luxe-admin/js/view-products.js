@@ -347,10 +347,13 @@ async function optimiseProductImage(file) {
         };
         const loadAllPages = async (reset = false) => {
           const currentRequest = ++requestId;
-          if (reset) { loading = false; }
+          // A new search invalidates any in-flight request. Its response is
+          // ignored by loadPage because it carries the previous request id.
+          loading = false;
+          if (reset) { page = 0; pages = 1; total = 0; assets.clear(); grid.replaceChildren(); }
           let next = reset ? 1 : page + 1;
-          while (next <= (reset ? Number.MAX_SAFE_INTEGER : pages)) {
-            const ok = await loadPage(next, reset && next === 1, currentRequest);
+          while (currentRequest === requestId && next <= pages) {
+            const ok = await loadPage(next, false, currentRequest);
             if (!ok || currentRequest !== requestId || page >= pages) break;
             next = page + 1;
           }

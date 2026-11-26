@@ -422,7 +422,17 @@ router.get('/products', requirePermission('products:read'), async (req, res, nex
     if (req.query.stock === 'low') filter.stockQuantity = { $gt: 0, $lte: 5 };
     if (req.query.stock === 'tracked') filter.stockQuantity = { $ne: null };
     const page = Math.max(1, parseInt(req.query.page, 10) || 1), limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
-    const sort = req.query.sort === 'price' ? { price: 1 } : { legacyId: 1 };
+    // Keep every sort option offered by the admin catalogue UI in sync with
+    // the database query. Add a deterministic tie-breaker so pagination does
+    // not shuffle products that share the same name, price, or timestamp.
+    const sortOptions = {
+      name: { name: 1, _id: 1 },
+      price: { price: 1, _id: 1 },
+      '-price': { price: -1, _id: 1 },
+      newest: { createdAt: -1, _id: -1 },
+      updated: { updatedAt: -1, _id: -1 }
+    };
+    const sort = sortOptions[String(req.query.sort || '')] || { legacyId: 1, _id: 1 };
     const [products, total] = await Promise.all([Product.find(filter).populate('categoryId', 'name').populate('brandId', 'name slug active').sort(sort).skip((page - 1) * limit).limit(limit).lean(), Product.countDocuments(filter)]);
     const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
     const pathById = new Map(categoryRows.map(category => [String(category._id), category.fullName]));
