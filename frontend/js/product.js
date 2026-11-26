@@ -136,12 +136,34 @@ function renderProductPage() {
   imageViewer.setAttribute('role', 'dialog');
   imageViewer.setAttribute('aria-modal', 'true');
   imageViewer.setAttribute('aria-label', 'Full-screen product image viewer');
-  imageViewer.innerHTML = `<button type="button" class="image-viewer-close" aria-label="Close image viewer">×</button><div class="image-viewer-stage"><img class="image-viewer-image" alt="${escapeDescription(detailProduct.name)}"></div><div class="image-viewer-controls"><button type="button" data-zoom-out aria-label="Zoom out">−</button><span data-zoom-level>100%</span><button type="button" data-zoom-in aria-label="Zoom in">+</button><button type="button" data-zoom-reset>Reset</button></div>`;
+  imageViewer.innerHTML = `<button type="button" class="image-viewer-close" aria-label="Close image viewer">×</button><div class="image-viewer-stage"><img class="image-viewer-image" alt="${escapeDescription(detailProduct.name)}"></div><div class="image-viewer-arrows" aria-label="Browse product images"><button type="button" data-viewer-prev aria-label="Previous image">‹</button><button type="button" data-viewer-next aria-label="Next image">›</button></div><div class="image-viewer-controls"><button type="button" data-zoom-out aria-label="Zoom out">−</button><span data-zoom-level>100%</span><button type="button" data-zoom-in aria-label="Zoom in">+</button><button type="button" data-zoom-reset>Reset</button></div>`;
   document.body.appendChild(imageViewer);
   const viewerImage = imageViewer.querySelector('.image-viewer-image');
   const zoomLabel = imageViewer.querySelector('[data-zoom-level]');
   let imageZoom = 1;
+  let activeImageIndex = Math.max(0, images.findIndex(image => image === (heroImage.currentSrc || heroImage.src)));
   const syncViewerImage = () => { if (!heroImage || !viewerImage) return; viewerImage.src = heroImage.currentSrc || heroImage.src; viewerImage.alt = heroImage.alt; };
+  const showProductImage = index => {
+    if (!images.length) return;
+    activeImageIndex = (index + images.length) % images.length;
+    heroImage.src = images[activeImageIndex];
+    document.querySelectorAll('.gallery-thumb').forEach((thumb, i) => thumb.classList.toggle('selected', i === activeImageIndex));
+    syncViewerImage();
+    applyImageZoom(1);
+    const enquireLink = document.querySelector('[data-enquire-whatsapp]');
+    if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, images[activeImageIndex]);
+  };
+  const moveProductImage = direction => showProductImage(activeImageIndex + direction);
+  const media = document.querySelector('.product-detail-media');
+  const galleryArrows = document.createElement('div');
+  galleryArrows.className = 'product-gallery-arrows';
+  galleryArrows.setAttribute('aria-label', 'Browse product images');
+  galleryArrows.innerHTML = '<button type="button" data-gallery-prev aria-label="Previous image">‹</button><button type="button" data-gallery-next aria-label="Next image">›</button>';
+  if (images.length > 1) media?.insertBefore(galleryArrows, media.querySelector('.product-gallery'));
+  galleryArrows.querySelector('[data-gallery-prev]')?.addEventListener('click', () => moveProductImage(-1));
+  galleryArrows.querySelector('[data-gallery-next]')?.addEventListener('click', () => moveProductImage(1));
+  imageViewer.querySelector('[data-viewer-prev]')?.addEventListener('click', () => moveProductImage(-1));
+  imageViewer.querySelector('[data-viewer-next]')?.addEventListener('click', () => moveProductImage(1));
   const applyImageZoom = value => { imageZoom = Math.max(1, Math.min(4, value)); viewerImage.style.transform = `scale(${imageZoom})`; zoomLabel.textContent = `${Math.round(imageZoom * 100)}%`; };
   const openImageViewer = () => { syncViewerImage(); applyImageZoom(1); imageViewer.classList.add('is-open'); document.body.classList.add('image-viewer-open'); imageViewer.querySelector('.image-viewer-close').focus(); };
   const closeImageViewer = () => { imageViewer.classList.remove('is-open'); document.body.classList.remove('image-viewer-open'); heroImage.focus(); };
@@ -156,13 +178,29 @@ function renderProductPage() {
   imageViewer.querySelector('[data-zoom-reset]').addEventListener('click', () => applyImageZoom(1));
   viewerImage.addEventListener('dblclick', () => applyImageZoom(imageZoom === 1 ? 2 : 1));
   let pinchStartDistance = 0;
-  imageViewer.querySelector('.image-viewer-stage').addEventListener('touchstart', event => {
+  let swipeStartX = 0, swipeStartY = 0, swipeTracking = false;
+  const viewerStage = imageViewer.querySelector('.image-viewer-stage');
+  viewerStage.addEventListener('touchstart', event => {
+    if (event.touches.length === 1 && imageZoom <= 1.01) {
+      swipeStartX = event.touches[0].clientX;
+      swipeStartY = event.touches[0].clientY;
+      swipeTracking = true;
+    } else swipeTracking = false;
     if (event.touches.length === 2) {
       const [a, b] = event.touches;
       pinchStartDistance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     }
   }, { passive: true });
-  imageViewer.querySelector('.image-viewer-stage').addEventListener('touchmove', event => {
+  viewerStage.addEventListener('touchend', event => {
+    if (swipeTracking && event.changedTouches.length === 1 && imageZoom <= 1.01) {
+      const dx = event.changedTouches[0].clientX - swipeStartX;
+      const dy = event.changedTouches[0].clientY - swipeStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) moveProductImage(dx < 0 ? 1 : -1);
+    }
+    swipeTracking = false;
+  }, { passive: true });
+  viewerStage.addEventListener('touchcancel', () => { swipeTracking = false; }, { passive: true });
+  viewerStage.addEventListener('touchmove', event => {
     if (event.touches.length !== 2 || !pinchStartDistance) return;
     event.preventDefault();
     const [a, b] = event.touches;
@@ -174,10 +212,10 @@ function renderProductPage() {
     if (event.touches.length < 2) pinchStartDistance = 0;
   }, { passive: true });
   imageViewer.addEventListener('wheel', event => { if (!imageViewer.classList.contains('is-open')) return; event.preventDefault(); applyImageZoom(imageZoom + (event.deltaY < 0 ? .15 : -.15)); }, { passive: false });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && imageViewer.classList.contains('is-open')) closeImageViewer(); });
-  document.getElementById('colorOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-color]'); if (!button) return; selectedColor = button.dataset.color; document.querySelectorAll('#colorOptions [data-color]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedColor').textContent = selectedColor; const colorImage = detailProduct.colorImages?.[selectedColor]; if (colorImage) { heroImage.src = colorImage; syncViewerImage(); document.querySelectorAll('.gallery-thumb').forEach((thumb, index) => thumb.classList.toggle('selected', images[index] === colorImage)); } });
+  document.addEventListener('keydown', event => { if (!imageViewer.classList.contains('is-open')) return; if (event.key === 'Escape') closeImageViewer(); else if (event.key === 'ArrowRight') moveProductImage(1); else if (event.key === 'ArrowLeft') moveProductImage(-1); });
+  document.getElementById('colorOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-color]'); if (!button) return; selectedColor = button.dataset.color; document.querySelectorAll('#colorOptions [data-color]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedColor').textContent = selectedColor; const colorImage = detailProduct.colorImages?.[selectedColor]; if (colorImage) { const matchingIndex = images.findIndex(image => image === colorImage); if (matchingIndex >= 0) showProductImage(matchingIndex); else { heroImage.src = colorImage; syncViewerImage(); } document.querySelectorAll('.gallery-thumb').forEach((thumb, index) => thumb.classList.toggle('selected', images[index] === colorImage)); } });
   document.getElementById('variantOptions')?.addEventListener('click', event => { const button = event.target.closest('[data-variant]'); if (!button) return; selectedVariant = detailProduct.variants.find(variant => variant.name === button.dataset.variant) || null; document.querySelectorAll('#variantOptions [data-variant]').forEach(item => item.classList.toggle('selected', item === button)); document.getElementById('selectedVariant').textContent = selectedVariant.name; document.getElementById('detailPrice').innerHTML = priceMarkup(selectedVariant); const enquireLink = document.querySelector('[data-enquire-whatsapp]'); if (enquireLink) enquireLink.href = getProductDetailAction(detailProduct, selectedColor, selectedVariant.name, heroImage?.currentSrc || heroImage?.src || initialImage); });
-  document.querySelector('.product-gallery')?.addEventListener('click', event => { const button = event.target.closest('[data-image-index]'); if (!button) return; const image = images[Number(button.dataset.imageIndex)]; heroImage.src = image; syncViewerImage(); document.querySelectorAll('.gallery-thumb').forEach(item => item.classList.toggle('selected', item === button)); });
+  document.querySelector('.product-gallery')?.addEventListener('click', event => { const button = event.target.closest('[data-image-index]'); if (!button) return; showProductImage(Number(button.dataset.imageIndex)); });
   document.getElementById('detailAdd')?.addEventListener('click', () => addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' }));
   document.querySelector('[data-buy-now]')?.addEventListener('click', () => {
     if (!detailProduct.available) return;

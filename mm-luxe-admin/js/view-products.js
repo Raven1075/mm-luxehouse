@@ -152,16 +152,16 @@ async function optimiseProductImage(file) {
       const definition = categoryRows.find(item => item._id === category.value);
       const standard = [
         ...(definition?.slug === 'watches' ? [
-          { key: 'watch_type', label: 'Watch type', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Sport Chronograph', 'Sport', 'Other'], current: product.attributes?.watch_type || product.productType || '' }
+          { key: 'watch_type', label: 'Watch type', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Other'], current: product.attributes?.watch_type || product.productType || '' }
         ] : definition?.slug === 'perfumes' ? [
           { key: 'fragrance_type', label: 'Fragrance type', options: [], type: 'text', current: product.attributes?.fragrance_type || product.productType || '' }
         ] : [{ key: 'product_type', label: 'Type', options: [], current: product.productType || '' }]),
         { key: 'audience', label: 'Audience', options: ['Men', 'Women', 'Unisex'], current: product.attributes?.audience || product.gender || '' }
       ];
       const knownKeys = new Set((definition?.attributes || []).map(item => item.key));
-      if (definition?.slug === 'perfumes' && knownKeys.has('fragrance_volume')) standard.push({ key: 'fragrance_volume', label: 'Fragrance volume (ml)', options: ['10', '30', '50', '75', '100', '125', '150', '200'], current: product.attributes?.fragrance_volume || '' });
+      if (definition?.slug === 'perfumes' && knownKeys.has('fragrance_volume')) standard.push({ key: 'fragrance_volume', label: 'Fragrance volume (ml)', options: ['10', '30', '50', '75', '90', '100', '125', '150', '200'], current: product.attributes?.fragrance_volume || '' });
       if (definition?.slug === 'perfumes' && knownKeys.has('concentration')) standard.push({ key: 'concentration', label: 'Fragrance concentration', options: ['Extrait', '20–30%', '15–20%', '5–15%', '1–5%', 'Other'], current: product.attributes?.concentration || '' });
-      if (definition?.slug === 'perfumes' && knownKeys.has('scent_family')) standard.push({ key: 'scent_family', label: 'Scent family', options: ['Woody', 'Floral', 'Fresh', 'Oriental', 'Citrus', 'Aquatic', 'Fruity', 'Other'], current: product.attributes?.scent_family || '' });
+      if (definition?.slug === 'perfumes' && knownKeys.has('scent_family')) standard.push({ key: 'scent_family', label: 'Scent family', options: ['Woody', 'Floral', 'Fresh', 'Oriental', 'Citrus', 'Aquatic', 'Fruity', 'spicy', 'Other'], current: product.attributes?.scent_family || '' });
       const configured = (definition?.attributes || []).filter(item => !['brand', 'colour', 'watch_type', 'audience', 'case_diameter', 'band_width', 'fragrance_type', 'fragrance_volume', 'concentration', 'scent_family'].includes(item.key)).map(attribute => ({ key: attribute.key, label: `${attribute.label}${attribute.unit ? ` (${attribute.unit})` : ''}`, options: attribute.options || [], type: attribute.type, current: product.attributes?.[attribute.key] ?? '', required: attribute.required }));
 
       const shownStandard = standard.filter(item => knownKeys.has(item.key) || !definition?.attributes?.length || item.key === 'audience');

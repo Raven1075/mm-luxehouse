@@ -125,6 +125,20 @@ document.addEventListener('click', event => {
   if (event.target.closest('[data-close-search]')) document.querySelector('[data-search-panel]')?.classList.remove('open');
 });
 
+function pickHomepagePromoProducts(source, count = 5) {
+  if (!source.length) return [];
+  const shuffled = [...source];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  // Use five distinct products whenever the label has five or more. If a label
+  // has fewer, repeat its shuffled items to keep the carousel populated to five.
+  const selected = shuffled.slice(0, count);
+  while (selected.length < count) selected.push(shuffled[selected.length % shuffled.length]);
+  return selected;
+}
+
 function renderProductGrids() {
   document.querySelectorAll('[data-product-grid]').forEach(grid => {
     const limit = Number(grid.dataset.productLimit || products.length || 4);
@@ -133,61 +147,61 @@ function renderProductGrids() {
     const set = label ? products.filter(product => product.labels?.includes(label)) : products;
     const section = grid.closest('[data-product-section]');
     if (section) section.hidden = set.length === 0;
-    const items = set.slice(0, Math.max(limit, 5));
-    // Promotional carousels remain continuous; only the dedicated Timepieces
-    // and Scents collections show the collection-navigation arrow.
+    const items = label ? pickHomepagePromoProducts(set, 5) : set.slice(0, Math.max(limit, 5));
     grid.innerHTML = items.map(productCard).join('');
-    setupHomepageCarousel(grid, true);
+    setupHomepageCarousel(grid, Boolean(label));
   });
   if (!storefrontCatalogueLoading) renderHomepageCollections();
 }
 
-function setupHomepageMoreArrow(grid) {
-  if (!grid || grid.dataset.moreArrowReady === 'true') return;
-  grid.dataset.moreArrowReady = 'true';
-  let navigating = false;
-  const update = () => {
-    const isMobile = window.matchMedia('(max-width: 700px)').matches;
-    if (!isMobile) {
-      grid.classList.remove('homepage-more-ready');
-      return;
-    }
-    const fifth = grid.querySelectorAll(':scope > .product-card')[4];
-    const arrow = grid.querySelector('.homepage-scroll-more');
-    if (!fifth || !arrow) return;
-    const gridRect = grid.getBoundingClientRect();
-    const fifthRect = fifth.getBoundingClientRect();
-    const ready = fifthRect.left <= gridRect.left + 32;
-    grid.classList.toggle('homepage-more-ready', ready);
-
-    // Swiping past the fifth product and onto the arrow opens the collection.
-    // The arrow remains independently tappable for shoppers who prefer that.
-    if (!ready || navigating) return;
-    const arrowRect = arrow.getBoundingClientRect();
-    const arrowReached = arrowRect.left <= gridRect.right - Math.min(20, arrowRect.width / 2);
-    if (arrowReached) {
-      navigating = true;
-      window.location.assign(arrow.href);
-    }
-  };
-  grid.addEventListener('scroll', update, { passive: true });
-  window.addEventListener('resize', update);
-  requestAnimationFrame(update);
-}
-
 function setupHomepageCarousel(grid, loop = false) {
-  if (!grid || grid.dataset.homeCarouselReady === 'true') return;
+  if (!grid) return;
   grid.classList.add('homepage-carousel');
+  if (!loop || grid.dataset.homeCarouselReady === 'true') return;
   grid.dataset.homeCarouselReady = 'true';
-  if (!loop) return;
-  let resetting = false;
+
+  // Build three identical runs and begin in the middle run. When the shopper
+  // reaches either edge, shift by exactly one run (without animation), making
+  // the loop visually continuous in both swipe directions.
+  const originals = [...grid.children].filter(card => !card.hasAttribute('data-carousel-clone'));
+  if (!originals.length) return;
+  const makeRun = () => {
+    const fragment = document.createDocumentFragment();
+    originals.forEach(card => {
+      const clone = card.cloneNode(true);
+      clone.setAttribute('data-carousel-clone', 'true');
+      clone.setAttribute('aria-hidden', 'true');
+      clone.querySelectorAll('a,button,[tabindex]').forEach(control => control.setAttribute('tabindex', '-1'));
+      fragment.appendChild(clone);
+    });
+    return fragment;
+  };
+  grid.appendChild(makeRun());
+  grid.appendChild(makeRun());
+
+  let runWidth = 0;
+  let correcting = false;
+  const measure = () => {
+    const first = grid.children[0];
+    const firstClone = grid.children[originals.length];
+    if (!first || !firstClone) return;
+    runWidth = firstClone.offsetLeft - first.offsetLeft;
+    if (runWidth > 0) grid.scrollLeft = runWidth;
+  };
+  requestAnimationFrame(measure);
+  window.addEventListener('resize', measure, { passive: true });
   grid.addEventListener('scroll', () => {
-    if (resetting || !window.matchMedia('(max-width: 700px)').matches) return;
-    const atEnd = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 8;
-    if (atEnd && grid.scrollLeft > 20) {
-      resetting = true;
-      grid.scrollTo({ left: 0, behavior: 'smooth' });
-      window.setTimeout(() => { resetting = false; }, 450);
+    if (correcting || !runWidth) return;
+    const leftEdge = runWidth * 0.5;
+    const rightEdge = runWidth * 1.5;
+    if (grid.scrollLeft < leftEdge) {
+      correcting = true;
+      grid.scrollLeft += runWidth;
+      correcting = false;
+    } else if (grid.scrollLeft > rightEdge) {
+      correcting = true;
+      grid.scrollLeft -= runWidth;
+      correcting = false;
     }
   }, { passive: true });
 }
@@ -197,22 +211,16 @@ function renderHomepageCollections() {
   if (categoryGrid) {
     const available = [...new Set((categories || []).filter(name => name && name !== 'All'))];
     const cards = available.map((name, index) => {
-      const matching = products.filter(product =>
-        product.category === name && (product.image || product.images?.[0])
-      );
+      const matching = products
+        .filter(product => product.category === name && (product.image || product.images?.[0]))
+        .sort((left, right) => String(left.name || '').localeCompare(String(right.name || '')));
       if (!matching.length) return '';
-      // Pick a random representative from this category on each homepage render.
-      // The image always belongs to its own category; cards remain independent.
-      const product = matching[Math.floor(Math.random() * matching.length)];
+      // Stable image assignment: each category always uses its own first alphabetically
+      // sorted product with an image, rather than choosing a different image on refresh.
+      const product = matching[0];
       const image = product.image || product.images[0];
-      const collection = productCollectionType({ category: name })
-        || productCollectionType(matching[0]);
-      const displayName = collection === 'timepieces' ? 'Timepieces'
-        : collection === 'scents' ? 'The Scent Edit' : name;
-      const destination = collection
-        ? `products.html?collection=${collection}`
-        : `products.html?category=${encodeURIComponent(name)}`;
-      return `<a class="collection-card" href="${destination}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
+      const displayName = /watch/i.test(name) ? 'Timepieces' : name;
+      return `<a class="collection-card" href="products.html?category=${encodeURIComponent(name)}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
     }).filter(Boolean);
     categoryGrid.innerHTML = cards.length ? cards.join('') : '<p class="collection-empty">New collections are being curated. Please check back soon.</p>';
   }
@@ -229,10 +237,9 @@ function renderHomepageCollections() {
     const visible = matches.slice(0, 5);
     const link = section.querySelector(`[data-collection-link="${key}"]`);
     if (link) link.href = `products.html?collection=${key}`;
-    const moreArrow = `<a class="homepage-scroll-more" href="products.html?collection=${key}" aria-label="Explore all ${key}" title="Explore all ${key}"><span aria-hidden="true">→</span></a>`;
-    grid.innerHTML = visible.map(productCard).join('') + moreArrow;
+    const moreCard = `<a class="homepage-collection-more" href="products.html?collection=${key}"><span>Explore the full collection</span><strong>View all ${key === 'timepieces' ? 'timepieces' : 'scents'} →</strong></a>`;
+    grid.innerHTML = visible.map(productCard).join('') + moreCard;
     setupHomepageCarousel(grid, false);
-    setupHomepageMoreArrow(grid);
   });
 }
 function safeShopLocation() {
