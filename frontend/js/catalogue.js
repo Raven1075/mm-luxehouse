@@ -8,7 +8,7 @@ const genderFilter = document.getElementById('genderFilter');
 const catalogueSummary = document.getElementById('catalogueSummary');
 const parameters = new URLSearchParams(window.location.search);
 const requestedCategory = parameters.get('category') || '';
-let activeCategory = categories.includes(requestedCategory) ? requestedCategory : 'All';
+let activeCategory = !parameters.get('collection') && categories.includes(requestedCategory) ? requestedCategory : 'All';
 let searchTerm = parameters.get('q') || '';
 const activeLabel = parameters.get('label') || '';
 const activeCollection = parameters.get('collection') || '';
@@ -39,7 +39,7 @@ function renderCatalogue() {
   categoryTabs.hidden = !!activeCollection || !!activeLabel;
   categoryTabs.innerHTML = categories.map(category => `<button class="filter-chip ${category === activeCategory ? 'selected' : ''}" data-category="${category}">${category}</button>`).join('');
   catalogueSearch.value = searchTerm;
-  let visible = products.filter(product => activeCategory === 'All' || product.category === activeCategory)
+  let visible = products.filter(product => activeCollection ? productCollectionType(product) === activeCollection : (activeCategory === 'All' || product.category === activeCategory))
     .filter(product => !activeLabel || product.labels?.includes(activeLabel))
     .filter(product => !activeCollection || productCollectionType(product) === activeCollection)
     .filter(product => !brandFilter.value || product.brand === brandFilter.value)

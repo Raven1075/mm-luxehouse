@@ -692,3 +692,26 @@ body.image-viewer-open{overflow:hidden}
   .image-viewer-stage { touch-action: pan-y pinch-zoom; }
   .image-viewer-image { user-select: none; -webkit-user-drag: none; }
 }
+
+
+/* Mobile footer: stable single-column flow and a clean map-to-newsletter transition. */
+@media (max-width: 700px) {
+  .site-footer { display: flex !important; flex-direction: column !important; gap: 22px !important; padding: 34px 6% calc(22px + env(safe-area-inset-bottom)) !important; }
+  .footer-grid { display: contents !important; }
+  .footer-brand { order: 1; }
+  .footer-contact { order: 2; }
+  .footer-location { order: 3; }
+  .footer-map { order: 4; display: block; width: 100%; margin: 0 !important; overflow: hidden; border: 1px solid #ffffff25 !important; border-radius: 12px; }
+  .footer-map iframe { width: 100%; height: 190px !important; display: block; }
+  .footer-newsletter { order: 5; width: 100%; padding: 20px 16px; border: 1px solid #ffffff22; border-radius: 12px; background: rgba(255,255,255,.035); }
+  .footer-legal { order: 6; margin-top: 0 !important; }
+  .footer-bottom { order: 7; }
+  .newsletter-row { flex-direction: column !important; align-items: stretch !important; gap: 10px; }
+  .newsletter-row input, .newsletter-row .btn { width: 100%; min-height: 46px; }
+}
+
+/* Native touch scrolling for promotional rails; avoid vertical gesture capture. */
+.homepage-carousel { touch-action: pan-x pan-y; overscroll-behavior-x: contain; }
+@media (max-width: 700px) {
+  .homepage-carousel { scroll-snap-type: x proximity !important; scroll-behavior: auto !important; -webkit-overflow-scrolling: touch; }
+}

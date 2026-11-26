@@ -315,7 +315,7 @@ router.get('/categories', requirePermission('products:read'), async (req, res, n
       { key: 'fragrance_type', label: 'Fragrance type', type: 'text', options: [], required: false, unit: '' },
       { key: 'concentration', label: 'Fragrance concentration', type: 'select', options: ['Extrait', '20–30%', '15–20%', '5–15%', '1–5%', 'Other'], required: false, unit: '' },
       { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex'], required: true, unit: '' },
-      { key: 'fragrance_volume', label: 'Fragrance volume', type: 'select', options: ['10', '30', '50', '75', '90', '100', '125', '150', '200'], required: true, unit: 'ml' },
+      { key: 'fragrance_volume', label: 'Fragrance volume', type: 'select', options: ['10', '30', '50', '75', '100', '125', '150', '200'], required: true, unit: 'ml' },
       { key: 'scent_family', label: 'Scent family', type: 'select', options: ['Woody', 'Floral', 'Fresh', 'Oriental', 'Citrus', 'Aquatic', 'Fruity', 'spicy', 'Other'], required: false, unit: '' }
     ];
     for (const [slug, attributes] of [['watches', watchDefinition], ['perfumes', perfumeDefinition]]) {

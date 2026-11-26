@@ -160,9 +160,9 @@ function setupHomepageCarousel(grid, loop = false) {
   if (!loop || grid.dataset.homeCarouselReady === 'true') return;
   grid.dataset.homeCarouselReady = 'true';
 
-  // Build three identical runs and begin in the middle run. When the shopper
-  // reaches either edge, shift by exactly one run (without animation), making
-  // the loop visually continuous in both swipe directions.
+  // Three copies keep five promotional products available in either direction.
+  // Re-centre only near the outer edges; never animate the correction, so touch
+  // momentum and native horizontal swiping remain smooth on mobile browsers.
   const originals = [...grid.children].filter(card => !card.hasAttribute('data-carousel-clone'));
   if (!originals.length) return;
   const makeRun = () => {
@@ -181,29 +181,59 @@ function setupHomepageCarousel(grid, loop = false) {
 
   let runWidth = 0;
   let correcting = false;
+  let measureFrame = 0;
   const measure = () => {
-    const first = grid.children[0];
-    const firstClone = grid.children[originals.length];
-    if (!first || !firstClone) return;
-    runWidth = firstClone.offsetLeft - first.offsetLeft;
-    if (runWidth > 0) grid.scrollLeft = runWidth;
+    cancelAnimationFrame(measureFrame);
+    measureFrame = requestAnimationFrame(() => {
+      const first = grid.children[0];
+      const firstClone = grid.children[originals.length];
+      if (!first || !firstClone) return;
+      const measured = firstClone.offsetLeft - first.offsetLeft;
+      if (measured <= 0) return;
+      const previousWidth = runWidth;
+      runWidth = measured;
+      if (!previousWidth || Math.abs(previousWidth - runWidth) > 1) {
+        const oldBehavior = grid.style.scrollBehavior;
+        grid.style.scrollBehavior = 'auto';
+        grid.scrollLeft = runWidth;
+        requestAnimationFrame(() => { grid.style.scrollBehavior = oldBehavior; });
+      }
+    });
   };
-  requestAnimationFrame(measure);
-  window.addEventListener('resize', measure, { passive: true });
-  grid.addEventListener('scroll', () => {
-    if (correcting || !runWidth) return;
-    const leftEdge = runWidth * 0.5;
-    const rightEdge = runWidth * 1.5;
-    if (grid.scrollLeft < leftEdge) {
-      correcting = true;
-      grid.scrollLeft += runWidth;
+  const normalize = () => {
+    if (correcting || !runWidth || grid.dataset.carouselDragging === 'true') return;
+    const leftBoundary = runWidth * 0.72;
+    const rightBoundary = runWidth * 1.72;
+    let next = grid.scrollLeft;
+    if (next < leftBoundary) next += runWidth;
+    else if (next > rightBoundary) next -= runWidth;
+    else return;
+    correcting = true;
+    const oldBehavior = grid.style.scrollBehavior;
+    grid.style.scrollBehavior = 'auto';
+    grid.scrollLeft = next;
+    requestAnimationFrame(() => {
+      grid.style.scrollBehavior = oldBehavior;
       correcting = false;
-    } else if (grid.scrollLeft > rightEdge) {
-      correcting = true;
-      grid.scrollLeft -= runWidth;
-      correcting = false;
+    });
+  };
+  grid.addEventListener('touchstart', () => { grid.dataset.carouselDragging = 'true'; }, { passive: true });
+  grid.addEventListener('touchend', () => {
+    grid.dataset.carouselDragging = 'false';
+    requestAnimationFrame(normalize);
+  }, { passive: true });
+  grid.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') grid.dataset.carouselDragging = 'true';
+  }, { passive: true });
+  grid.addEventListener('pointerup', event => {
+    if (event.pointerType === 'touch') {
+      grid.dataset.carouselDragging = 'false';
+      requestAnimationFrame(normalize);
     }
   }, { passive: true });
+  grid.addEventListener('scroll', normalize, { passive: true });
+  window.addEventListener('resize', measure, { passive: true });
+  measure();
 }
 
 function renderHomepageCollections() {
@@ -219,8 +249,10 @@ function renderHomepageCollections() {
       // sorted product with an image, rather than choosing a different image on refresh.
       const product = matching[0];
       const image = product.image || product.images[0];
-      const displayName = /watch/i.test(name) ? 'Timepieces' : name;
-      return `<a class="collection-card" href="products.html?category=${encodeURIComponent(name)}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
+      const collectionType = productCollectionType({ category: name, name: product.name });
+      const displayName = collectionType === 'timepieces' ? 'Timepieces' : collectionType === 'scents' ? 'The Scent Edit' : name;
+      const destination = collectionType ? `products.html?collection=${collectionType}` : `products.html?category=${encodeURIComponent(name)}`;
+      return `<a class="collection-card" href="${destination}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
     }).filter(Boolean);
     categoryGrid.innerHTML = cards.length ? cards.join('') : '<p class="collection-empty">New collections are being curated. Please check back soon.</p>';
   }

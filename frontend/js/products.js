@@ -72,13 +72,20 @@ function normaliseThemeValue(value) {
 }
 
 function productCollectionType(product) {
-  const classification = [
+  // Category labels may be hierarchical (for example, "Beauty › Perfumes")
+  // and classification attributes may be nested or differently cased.
+  const flatten = value => {
+    if (value == null) return '';
+    if (Array.isArray(value)) return value.map(flatten).join(' ');
+    if (typeof value === 'object') return Object.entries(value).map(([key, item]) => `${key} ${flatten(item)}`).join(' ');
+    return String(value);
+  };
+  const classification = flatten([
     product?.category, product?.productType, product?.watchType,
-    product?.attributes?.fragrance_type, product?.attributes?.watch_type,
-    product?.attributes?.product_type
-  ].filter(Boolean).join(' ').toLowerCase();
-  if (/watch|timepiece|clock|horology/.test(classification)) return 'timepieces';
-  if (/perfume|parfum|fragrance|scent|cologne/.test(classification)) return 'scents';
+    product?.name, product?.tag, product?.attributes
+  ]).toLowerCase().replace(/[_-]+/g, ' ');
+  if (/\b(watch(?:es)?|wristwatch(?:es)?|timepiece(?:s)?|clock(?:s)?|horology)\b/.test(classification)) return 'timepieces';
+  if (/\b(perfume(?:s)?|parfum(?:s)?|fragrance(?:s)?|scent(?:s)?|cologne(?:s)?)\b/.test(classification)) return 'scents';
   return '';
 }
 
