@@ -160,11 +160,12 @@ function setupHomepageCarousel(grid, loop = false) {
   if (!loop || grid.dataset.homeCarouselReady === 'true') return;
   grid.dataset.homeCarouselReady = 'true';
 
-  // Three copies keep five promotional products available in either direction.
-  // Re-centre only near the outer edges; never animate the correction, so touch
-  // momentum and native horizontal swiping remain smooth on mobile browsers.
+  // Keep three identical runs in the rail. Reposition only after scrolling has
+  // completely settled; correcting during touch momentum fights the browser's
+  // native scroller and is the source of the visible loop flicker.
   const originals = [...grid.children].filter(card => !card.hasAttribute('data-carousel-clone'));
   if (!originals.length) return;
+
   const makeRun = () => {
     const fragment = document.createDocumentFragment();
     originals.forEach(card => {
@@ -180,9 +181,11 @@ function setupHomepageCarousel(grid, loop = false) {
   grid.appendChild(makeRun());
 
   let runWidth = 0;
-  let correcting = false;
+  let settleTimer = 0;
   let measureFrame = 0;
-  const measure = () => {
+  let correcting = false;
+
+  const measure = (initial = false) => {
     cancelAnimationFrame(measureFrame);
     measureFrame = requestAnimationFrame(() => {
       const first = grid.children[0];
@@ -190,50 +193,38 @@ function setupHomepageCarousel(grid, loop = false) {
       if (!first || !firstClone) return;
       const measured = firstClone.offsetLeft - first.offsetLeft;
       if (measured <= 0) return;
+      const changed = runWidth && Math.abs(runWidth - measured) > 1;
       const previousWidth = runWidth;
       runWidth = measured;
-      if (!previousWidth || Math.abs(previousWidth - runWidth) > 1) {
-        const oldBehavior = grid.style.scrollBehavior;
-        grid.style.scrollBehavior = 'auto';
-        grid.scrollLeft = runWidth;
-        requestAnimationFrame(() => { grid.style.scrollBehavior = oldBehavior; });
-      }
+      if (initial) grid.scrollLeft = runWidth;
+      else if (changed && previousWidth) grid.scrollLeft = runWidth + (grid.scrollLeft % previousWidth) * (runWidth / previousWidth);
     });
   };
-  const normalize = () => {
-    if (correcting || !runWidth || grid.dataset.carouselDragging === 'true') return;
-    const leftBoundary = runWidth * 0.72;
-    const rightBoundary = runWidth * 1.72;
-    let next = grid.scrollLeft;
-    if (next < leftBoundary) next += runWidth;
-    else if (next > rightBoundary) next -= runWidth;
-    else return;
+
+  const normalizeAfterScroll = () => {
+    settleTimer = 0;
+    if (correcting || !runWidth) return;
+    const current = grid.scrollLeft;
+    let target = current;
+    if (current < runWidth * 0.5) target = current + runWidth;
+    else if (current > runWidth * 1.5) target = current - runWidth;
+    if (target === current) return;
     correcting = true;
-    const oldBehavior = grid.style.scrollBehavior;
-    grid.style.scrollBehavior = 'auto';
-    grid.scrollLeft = next;
-    requestAnimationFrame(() => {
-      grid.style.scrollBehavior = oldBehavior;
-      correcting = false;
-    });
+    // A one-run shift shows the exact same cards in the viewport.
+    grid.scrollLeft = target;
+    requestAnimationFrame(() => { correcting = false; });
   };
-  grid.addEventListener('touchstart', () => { grid.dataset.carouselDragging = 'true'; }, { passive: true });
-  grid.addEventListener('touchend', () => {
-    grid.dataset.carouselDragging = 'false';
-    requestAnimationFrame(normalize);
-  }, { passive: true });
-  grid.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'touch') grid.dataset.carouselDragging = 'true';
-  }, { passive: true });
-  grid.addEventListener('pointerup', event => {
-    if (event.pointerType === 'touch') {
-      grid.dataset.carouselDragging = 'false';
-      requestAnimationFrame(normalize);
-    }
-  }, { passive: true });
-  grid.addEventListener('scroll', normalize, { passive: true });
-  window.addEventListener('resize', measure, { passive: true });
-  measure();
+
+  const scheduleNormalize = () => {
+    if (settleTimer) clearTimeout(settleTimer);
+    // Fallback for browsers without scrollend; wait until momentum has stopped.
+    settleTimer = setTimeout(normalizeAfterScroll, 180);
+  };
+
+  grid.addEventListener('scroll', scheduleNormalize, { passive: true });
+  grid.addEventListener('scrollend', normalizeAfterScroll, { passive: true });
+  window.addEventListener('resize', () => measure(false), { passive: true });
+  measure(true);
 }
 
 function renderHomepageCollections() {

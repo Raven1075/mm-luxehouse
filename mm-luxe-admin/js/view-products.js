@@ -159,16 +159,16 @@ async function optimiseProductImage(file) {
         { key: 'audience', label: 'Audience', options: ['Men', 'Women', 'Unisex'], current: product.attributes?.audience || product.gender || '' }
       ];
       const knownKeys = new Set((definition?.attributes || []).map(item => item.key));
-      if (definition?.slug === 'perfumes' && knownKeys.has('fragrance_volume')) standard.push({ key: 'fragrance_volume', label: 'Fragrance volume (ml)', options: ['10', '30', '50', '75', '90', '100', '125', '150', '200'], current: product.attributes?.fragrance_volume || '' });
+      if (definition?.slug === 'perfumes' && knownKeys.has('fragrance_volume')) standard.push({ key: 'fragrance_volume', label: 'Fragrance volume (ml)', options: [], type: 'text', current: product.attributes?.fragrance_volume ?? '', placeholder: 'Type any volume, e.g. 50, 75, 100' });
       if (definition?.slug === 'perfumes' && knownKeys.has('concentration')) standard.push({ key: 'concentration', label: 'Fragrance concentration', options: ['Extrait', '20–30%', '15–20%', '5–15%', '1–5%', 'Other'], current: product.attributes?.concentration || '' });
-      if (definition?.slug === 'perfumes' && knownKeys.has('scent_family')) standard.push({ key: 'scent_family', label: 'Scent family', options: ['Woody', 'Floral', 'Fresh', 'Oriental', 'Citrus', 'Aquatic', 'Fruity', 'Other'], current: product.attributes?.scent_family || '' });
+      if (definition?.slug === 'perfumes' && knownKeys.has('scent_family')) standard.push({ key: 'scent_family', label: 'Scent family', options: [], type: 'text', current: product.attributes?.scent_family ?? '', placeholder: 'Type any scent family' });
       const configured = (definition?.attributes || []).filter(item => !['brand', 'colour', 'watch_type', 'audience', 'case_diameter', 'band_width', 'fragrance_type', 'fragrance_volume', 'concentration', 'scent_family'].includes(item.key)).map(attribute => ({ key: attribute.key, label: `${attribute.label}${attribute.unit ? ` (${attribute.unit})` : ''}`, options: attribute.options || [], type: attribute.type, current: product.attributes?.[attribute.key] ?? '', required: attribute.required }));
 
       const shownStandard = standard.filter(item => knownKeys.has(item.key) || !definition?.attributes?.length || item.key === 'audience');
       if (definition?.slug === 'watches' && knownKeys.has('case_diameter')) shownStandard.push({ key: 'case_diameter', label: 'Case diameter (mm)', options: ['24', '26', '28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50'], current: product.attributes?.case_diameter || '' });
       if (definition?.slug === 'watches' && knownKeys.has('band_width')) shownStandard.push({ key: 'band_width', label: 'Band width (mm)', options: ['10', '12', '14', '16', '18', '20', '22', '24', '26'], current: product.attributes?.band_width || '' });
       attributeControls = [...shownStandard, ...configured].map(item => {
-        const control = item.type === 'text' ? h('input', { type: 'text', value: item.current, autocomplete: 'on', maxlength: '120', placeholder: `Type ${item.label.toLowerCase()}` }) : item.options.length
+        const control = item.type === 'text' ? h('input', { type: 'text', value: item.current, autocomplete: 'on', maxlength: '120', placeholder: item.placeholder || `Type ${item.label.toLowerCase()}` }) : item.options.length
           ? h('select', { value: item.current }, [h('option', { value: '' }, 'Choose…'), ...item.options.map(option => h('option', { value: option }, option))])
           : h('input', { type: item.type === 'number' ? 'number' : 'text', value: item.current, min: item.type === 'number' ? '0' : undefined, step: item.type === 'number' ? 'any' : undefined, maxlength: '120' });
         return { key: item.key, attribute: { label: item.label, required: item.required || false }, control };
