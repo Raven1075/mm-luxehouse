@@ -28,20 +28,8 @@ router.get('/', requirePermission('products:read'), async (req, res, next) => {
     if (req.query.q) filter.originalName = { $regex: String(req.query.q).slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     if (req.query.resourceType === 'image') filter.$and = [...(filter.$and || []), { $or: [{ resourceType: 'image' }, { resourceType: { $exists: false } }] }];
     else if (req.query.resourceType === 'video') filter.resourceType = 'video';
-    // Always use a unique secondary key: sorting only by createdAt can make
-    // records with identical timestamps move between pages, causing skipped or
-    // duplicated images while the admin picker walks the library.
-    const sortModes = {
-      newest: { createdAt: -1, _id: -1 },
-      oldest: { createdAt: 1, _id: 1 },
-      name_asc: { originalName: 1, _id: 1 },
-      name_desc: { originalName: -1, _id: -1 },
-      largest: { bytes: -1, _id: -1 },
-      smallest: { bytes: 1, _id: 1 }
-    };
-    const sort = sortModes[String(req.query.sort || 'newest')] || sortModes.newest;
     const [images, total] = await Promise.all([
-      ImageAsset.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).lean(),
+      ImageAsset.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       ImageAsset.countDocuments(filter)
     ]);
     res.json({ images, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });

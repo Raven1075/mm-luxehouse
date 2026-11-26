@@ -75,7 +75,7 @@ async function optimiseProductImage(file) {
       const stock = product.stockQuantity === null ? h('span', { class: 'muted' }, 'Not tracked') : product.stockQuantity === 0 ? ui.badge('Out of stock', 'bad') : product.stockQuantity <= 5 ? ui.badge(`${product.stockQuantity} left`, 'warn') : String(product.stockQuantity);
       return h('tr', { class: 'click', onclick: () => MM.go(`/products/${product._id}`) },
         canManage ? h('td', { class: 'nolabel', onclick: event => event.stopPropagation() }, box) : null,
-        h('td', { class: 'nolabel' }, h('div', { class: 'actions' }, h('img', { class: 'thumb', src: MM.assetUrl(product.image), alt: '', loading: 'lazy' }), h('div', null, h('span', { class: 'cell-main' }, product.name), h('div', { class: 'small muted' }, (product.sku || 'Code pending'))))),
+        h('td', { class: 'nolabel' }, h('div', { class: 'actions' }, h('img', { class: 'thumb', src: MM.assetUrl(product.image), alt: '', loading: 'lazy' }), h('div', null, h('span', { class: 'cell-main' }, product.name), h('div', { class: 'small muted' }, `#${product.id}`)))),
         h('td', { 'data-label': 'Category' }, product.categoryPath || product.category, product.categoryActive === false ? [' ', ui.badge('Hidden', 'warn')] : null),
         h('td', { 'data-label': 'Price', class: 'num nowrap' }, product.salePrice != null && product.salePrice < (product.regularPrice ?? product.price) ? h('span', null, MM.money(product.salePrice), h('br'), h('s', { class: 'muted small' }, MM.money(product.regularPrice ?? product.price))) : MM.money(product.price)),
         h('td', { 'data-label': 'Stock' }, stock),
@@ -111,7 +111,7 @@ async function optimiseProductImage(file) {
         select('status', [['', 'Active'], ['archived', 'Archived'], ['all', 'All products']], 'Archive status'),
         select('available', [['', 'Any availability'], ['true', 'Available'], ['false', 'Unavailable']], 'Availability'),
         select('stock', [['', 'Any stock'], ['low', 'Low stock'], ['out', 'Out of stock'], ['tracked', 'Tracked only']], 'Stock'),
-        select('sort', [['', 'Default order'], ['sku', 'Product code'], ['name', 'Name'], ['price', 'Price: low to high'], ['-price', 'Price: high to low'], ['newest', 'Newest'], ['updated', 'Recently updated']], 'Sort'),
+        select('sort', [['', 'Product number'], ['name', 'Name'], ['price', 'Price: low to high'], ['-price', 'Price: high to low'], ['newest', 'Newest'], ['updated', 'Recently updated']], 'Sort'),
         filtered ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => MM.go('/products') }, 'Clear filters') : null),
       h('div', { class: 'card' }, bulkSlot, table, ui.pager(data.pagination, next => MM.setQuery({ page: String(next) }))));
     return host;
@@ -301,12 +301,6 @@ async function optimiseProductImage(file) {
         let page = 0, pages = 1, total = 0, loading = false, term = '', requestId = 0;
         const grid = h('div', { class: 'product-image-grid' });
         const search = h('input', { type: 'search', placeholder: 'Search all image names', 'aria-label': 'Search image names' });
-        const sort = h('select', { class: 'image-library-sort', 'aria-label': 'Sort image library', onchange: () => { sortMode = sort.value; loadAllPages(true); } }, [
-          ['newest', 'Newest first'], ['oldest', 'Oldest first'],
-          ['name_asc', 'Name A–Z'], ['name_desc', 'Name Z–A'],
-          ['largest', 'Largest files first'], ['smallest', 'Smallest files first']
-        ].map(([value, label]) => h('option', { value }, label)));
-        let sortMode = 'newest';
         const status = h('p', { class: 'small muted', 'aria-live': 'polite' });
         const more = h('button', { class: 'btn sm', type: 'button', onclick: () => loadPage(page + 1) }, 'Load more images');
         const draw = () => {
@@ -334,7 +328,7 @@ async function optimiseProductImage(file) {
           if (reset) { page = 0; pages = 1; total = 0; assets.clear(); grid.replaceChildren(); }
           status.textContent = `Loading image library${total ? ` · ${assets.size} of ${total}` : '…'}`;
           try {
-            const result = await MM.api('GET', '/api/admin/images', { query: { page: nextPage, limit: 60, resourceType: 'image', sort: sortMode, ...(term ? { q: term } : {}) } });
+            const result = await MM.api('GET', '/api/admin/images', { query: { page: nextPage, limit: 60, resourceType: 'image', ...(term ? { q: term } : {}) } });
             if (expectedRequest !== requestId) return false;
             const metadata = result.pagination || {};
             page = Number(metadata.page) || nextPage;
@@ -364,7 +358,7 @@ async function optimiseProductImage(file) {
         };
         search.addEventListener('input', MM.debounce(() => { term = search.value.trim(); loadAllPages(true); }, 350));
         const loadingPromise = loadAllPages(true);
-        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', { class: 'image-library-picker' }, h('div', { class: 'image-library-toolbar' }, search, sort), grid, status, more), actions: [
+        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, search, grid, status, more), actions: [
           { label: 'Cancel', onClick: close => close() },
           { label: 'Add selected images', kind: 'primary', onClick: close => {
             let added = 0;
@@ -474,7 +468,7 @@ async function optimiseProductImage(file) {
     if (!isNew) {
       const stock = product.stockQuantity === null ? 'Not tracked' : `${product.stockQuantity} in stock`;
       side.push(h('div', { class: 'card card-pad' }, h('h3', { class: 'mb' }, 'Details'), h('dl', { class: 'kv' },
-        h('dt', null, 'Product code'), h('dd', null, (product.sku || 'Code pending')), h('dt', null, 'Stock'), h('dd', null, stock),
+        h('dt', null, 'Product no.'), h('dd', null, `#${product.id}`), h('dt', null, 'Stock'), h('dd', null, stock),
         h('dt', null, 'Status'), h('dd', null, product.archived ? ui.badge('Archived', 'plain') : ui.badge('Active', 'ok')),
         h('dt', null, 'Updated'), h('dd', null, MM.when(product.updatedAt))),
         MM.session.can('inventory:manage') && !product.archived ? h('div', { class: 'mt' }, h('button', { class: 'btn sm', type: 'button', onclick: () => MM.inventory.updateStock(product, () => MM.render()) }, 'Update stock')) : null));

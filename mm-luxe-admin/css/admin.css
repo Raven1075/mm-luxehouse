@@ -293,6 +293,3 @@ details.raw pre{margin:8px 0 0;padding:10px;background:var(--surface-2);border-r
 /* Reusable image-library selection state. */
 .product-image-item[aria-pressed="true"],.product-image-item.selected{outline:2px solid var(--accent);border-color:var(--accent);background:var(--surface-2)}
 .product-image-item[aria-pressed="true"]:after{content:'Selected';font-size:12px;font-weight:700;color:var(--accent)}
-
-/* Product image library controls */
-.image-library-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,220px);gap:10px;align-items:center;margin-bottom:12px}.image-library-toolbar input,.image-library-toolbar select{width:100%;min-width:0}.image-library-sort{min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}.image-library-picker>.product-image-grid{margin-top:0}@media(max-width:520px){.image-library-toolbar{grid-template-columns:1fr}}

@@ -76,7 +76,7 @@
     const filtered = q.q || q.stock;
 
     const rows = data.inventory.map(row => h('tr', null,
-      h('td', { class: 'nolabel' }, h('div', { class: 'actions' }, h('img', { class: 'thumb', src: row.image, alt: '', loading: 'lazy' }), h('div', null, h('a', { class: 'cell-main', href: `#/products/${row._id}` }, row.name), h('div', { class: 'small muted' }, `${row.sku || 'Code pending'} · ${row.category}`)))),
+      h('td', { class: 'nolabel' }, h('div', { class: 'actions' }, h('img', { class: 'thumb', src: row.image, alt: '', loading: 'lazy' }), h('div', null, h('a', { class: 'cell-main', href: `#/products/${row._id}` }, row.name), h('div', { class: 'small muted' }, `#${row.legacyId} · ${row.category}`)))),
       h('td', { 'data-label': 'Stock' }, stockCell(row.stockQuantity, data.lowStockThreshold)),
       h('td', { 'data-label': 'Value', class: 'num nowrap' }, row.stockQuantity ? MM.money(row.stockQuantity * row.price) : '—'),
       h('td', { 'data-label': 'Status' }, row.available ? ui.badge('Available', 'ok') : ui.badge('Unavailable', 'warn')),

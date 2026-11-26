@@ -52,7 +52,6 @@ function publicProduct(product, categoryNames) {
   const hasDiscount = salePrice < regularPrice;
   return {
     id: product.legacyId,
-    sku: product.sku || '',
     slug: product.slug,
     name: product.name,
     category,
