@@ -227,6 +227,13 @@ function setupHomepageCarousel(grid, loop = false) {
   measure(true);
 }
 
+function brandLogoInitials(brand) {
+  const words = String(brand || '').trim().split(/\s+/).filter(Boolean);
+  const meaningful = words.filter(word => !/^(the|and|of|de|la)$/i.test(word));
+  if (meaningful.length > 1) return meaningful.slice(0, 3).map(word => Array.from(word)[0]).join('').toUpperCase();
+  return Array.from((meaningful[0] || words[0] || 'BR').replace(/[^\p{L}\p{N}]/gu, '')).slice(0, 2).join('').toUpperCase() || 'BR';
+}
+
 function renderHomepageCollections() {
   const categoryGrid = document.querySelector('[data-category-showcase]');
   if (categoryGrid) {
@@ -260,6 +267,32 @@ function renderHomepageCollections() {
     const visible = matches.slice(0, 5);
     const link = section.querySelector(`[data-collection-link="${key}"]`);
     if (link) link.href = `products.html?collection=${key}`;
+
+    // Build brand shortcuts from the live catalogue, scoped to this collection.
+    // The exact brand value is carried in the URL so the shop's existing brand
+    // filter opens with the requested brand already selected.
+    const brandHost = section.querySelector(`[data-home-brand-grid="${key}"]`) || (() => {
+      const host = document.createElement('div');
+      host.className = 'home-shop-brands';
+      host.dataset.homeBrandGrid = key;
+      grid.insertAdjacentElement('beforebegin', host);
+      return host;
+    })();
+    const brandMap = new Map();
+    matches.forEach(product => {
+      const brand = String(product.brand || '').trim();
+      if (!brand) return;
+      const keyName = brand.toLocaleLowerCase();
+      if (!brandMap.has(keyName)) brandMap.set(keyName, brand);
+    });
+    const brands = [...brandMap.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+    brandHost.hidden = brands.length === 0;
+    brandHost.innerHTML = brands.length ? `<div class="home-shop-brands-heading"><span class="eyebrow">CURATED LABELS</span><h3>Shop by <em>brand.</em></h3></div><div class="home-brand-grid">${brands.map(brand => {
+      const params = new URLSearchParams({ collection: key, brand });
+      const initials = brandLogoInitials(brand);
+      return `<a class="home-brand-tile" href="products.html?${params.toString()}" aria-label="Shop ${escapeHtml(brand)} ${key === 'timepieces' ? 'timepieces' : 'fragrances'}"><span class="home-brand-logo" aria-hidden="true"><span>${escapeHtml(initials)}</span></span><strong class="home-brand-wordmark">${escapeHtml(brand)}</strong><small>EXPLORE ↗</small></a>`;
+    }).join('')}</div>` : '';
+
     const moreCard = `<a class="homepage-collection-more" href="products.html?collection=${key}"><span>Explore the full collection</span><strong>View all ${key === 'timepieces' ? 'timepieces' : 'scents'} →</strong></a>`;
     grid.innerHTML = visible.map(productCard).join('') + moreCard;
     setupHomepageCarousel(grid, false);

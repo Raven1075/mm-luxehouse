@@ -44,7 +44,7 @@ function renderCatalogue() {
   let visible = products.filter(product => activeCollection ? productCollectionType(product) === activeCollection : (activeCategory === 'All' || product.category === activeCategory))
     .filter(product => !activeLabel || product.labels?.includes(activeLabel))
     .filter(product => !activeCollection || productCollectionType(product) === activeCollection)
-    .filter(product => !brandFilter.value || product.brand === brandFilter.value)
+    .filter(product => !brandFilter.value || String(product.brand || '').trim().toLocaleLowerCase() === brandFilter.value.trim().toLocaleLowerCase())
     .filter(product => !typeFilter.value || product.watchType === typeFilter.value)
     .filter(product => !genderFilter.value || product.gender === genderFilter.value)
     .filter(product => `${product.name} ${product.category} ${product.tag} ${product.brand || ''} ${product.watchType || ''} ${product.gender || ''}`.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -55,7 +55,7 @@ function renderCatalogue() {
   const totalProducts = visible.length;
   const totalPages = Math.max(1, Math.ceil(totalProducts / PRODUCTS_PER_PAGE));
   currentPage = Math.min(Math.max(1, currentPage), totalPages);
-  catalogueSummary.textContent = collectionName ? `Explore ${collectionName.toLowerCase()} · ${totalProducts} pieces` : activeLabel ? `Explore the ${activeLabel.replace('_', ' ')} collection · ${totalProducts} pieces` : `${activeCategory === 'All' ? 'Explore the collection' : `Explore ${activeCategory.toLowerCase()}`} · ${totalProducts} pieces`;
+  catalogueSummary.textContent = collectionName ? `Explore ${collectionName.toLowerCase()}` : activeLabel ? `Explore the ${activeLabel.replace('_', ' ')} collection` : `${activeCategory === 'All' ? 'Explore the collection' : `Explore ${activeCategory.toLowerCase()}`}`;
   const heading = document.querySelector('.page-heading h1');
   const intro = document.querySelector('.page-heading > p:last-child');
   if (heading && collectionName) heading.textContent = collectionName;
