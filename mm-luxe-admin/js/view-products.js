@@ -301,10 +301,28 @@ async function optimiseProductImage(file) {
         let page = 0, pages = 1, total = 0, loading = false, term = '', requestId = 0;
         const grid = h('div', { class: 'product-image-grid' });
         const search = h('input', { type: 'search', placeholder: 'Search all image names', 'aria-label': 'Search image names' });
+        const sortSelect = h('select', { 'aria-label': 'Sort library images', title: 'Sort library images' },
+          h('option', { value: 'newest' }, 'Newest first'),
+          h('option', { value: 'oldest' }, 'Oldest first'),
+          h('option', { value: 'az' }, 'Name: A–Z'),
+          h('option', { value: 'za' }, 'Name: Z–A'));
+        const pickerControls = h('div', { class: 'toolbar' }, search, sortSelect);
         const status = h('p', { class: 'small muted', 'aria-live': 'polite' });
         const more = h('button', { class: 'btn sm', type: 'button', onclick: () => loadPage(page + 1) }, 'Load more images');
+        const sortedAssets = () => {
+          const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+          return [...assets.values()].sort((a, b) => {
+            if (sortSelect.value === 'az' || sortSelect.value === 'za') {
+              const comparison = collator.compare(a.originalName || '', b.originalName || '') || collator.compare(a.publicId || a.url || '', b.publicId || b.url || '');
+              return sortSelect.value === 'za' ? -comparison : comparison;
+            }
+            const aTime = Date.parse(a.createdAt || a.updatedAt || 0) || 0;
+            const bTime = Date.parse(b.createdAt || b.updatedAt || 0) || 0;
+            return sortSelect.value === 'oldest' ? aTime - bTime : bTime - aTime;
+          });
+        };
         const draw = () => {
-          grid.replaceChildren(...[...assets.values()].map(asset => {
+          grid.replaceChildren(...sortedAssets().map(asset => {
             const button = h('button', { class: `product-image-item${selected.has(asset._id) ? ' selected' : ''}`, type: 'button', 'aria-pressed': String(selected.has(asset._id)), onclick: () => {
               if (selected.has(asset._id)) selected.delete(asset._id);
               else if (images.length + selected.size >= 15) return ui.toast('A product can have up to 15 images.', 'bad');
@@ -360,8 +378,9 @@ async function optimiseProductImage(file) {
           if (currentRequest === requestId && !loading) updateStatus();
         };
         search.addEventListener('input', MM.debounce(() => { term = search.value.trim(); loadAllPages(true); }, 350));
+        sortSelect.addEventListener('change', draw);
         const loadingPromise = loadAllPages(true);
-        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, search, grid, status, more), actions: [
+        ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, pickerControls, grid, status, more), actions: [
           { label: 'Cancel', onClick: close => close() },
           { label: 'Add selected images', kind: 'primary', onClick: close => {
             let added = 0;
