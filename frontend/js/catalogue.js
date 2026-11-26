@@ -13,7 +13,12 @@ const requestedCategory = parameters.get('category') || '';
 let activeCategory = !parameters.get('collection') && categories.includes(requestedCategory) ? requestedCategory : 'All';
 let searchTerm = parameters.get('q') || '';
 const activeLabel = parameters.get('label') || '';
-const activeCollection = parameters.get('collection') || '';
+const requestedCollection = String(parameters.get('collection') || '').trim().toLowerCase();
+const activeCollection = ['timepieces', 'timepiece', 'watches', 'watch'].includes(requestedCollection)
+  ? 'timepieces'
+  : ['scents', 'scent', 'perfumes', 'perfume', 'fragrances', 'fragrance', 'parfums', 'parfum'].includes(requestedCollection)
+    ? 'scents'
+    : '';
 const searchSuggestions = document.createElement('datalist');
 searchSuggestions.id = 'catalogue-search-suggestions';
 [...new Set(products.flatMap(product => [product.name, product.brand, product.productType, product.watchType, product.gender]).filter(Boolean))].sort().forEach(value => { const option = document.createElement('option'); option.value = value; searchSuggestions.appendChild(option); });
@@ -39,13 +44,12 @@ function renderCatalogue() {
   fillFilter(typeFilter, 'productType', 'All types');
   fillFilter(genderFilter, 'gender', 'Everyone');
   categoryTabs.hidden = !!activeCollection || !!activeLabel;
-  categoryTabs.innerHTML = categories.map(category => `<button class="filter-chip ${category === activeCategory ? 'selected' : ''}" data-category="${category}">${category}</button>`).join('');
+  categoryTabs.innerHTML = categories.map(category => `<button type="button" class="filter-chip ${category === activeCategory ? 'selected' : ''}" data-category="${category}">${category}</button>`).join('');
   catalogueSearch.value = searchTerm;
   let visible = products.filter(product => activeCollection ? productCollectionType(product) === activeCollection : (activeCategory === 'All' || product.category === activeCategory))
     .filter(product => !activeLabel || product.labels?.includes(activeLabel))
-    .filter(product => !activeCollection || productCollectionType(product) === activeCollection)
     .filter(product => !brandFilter.value || String(product.brand || '').trim().toLocaleLowerCase() === brandFilter.value.trim().toLocaleLowerCase())
-    .filter(product => !typeFilter.value || product.watchType === typeFilter.value)
+    .filter(product => !typeFilter.value || String(product.productType || '').trim() === typeFilter.value)
     .filter(product => !genderFilter.value || product.gender === genderFilter.value)
     .filter(product => `${product.name} ${product.category} ${product.tag} ${product.brand || ''} ${product.watchType || ''} ${product.gender || ''}`.toLowerCase().includes(searchTerm.toLowerCase()));
   if (sortProducts.value === 'newest') visible = visible.sort((a, b) => Number(b.isNew) - Number(a.isNew));
@@ -63,7 +67,7 @@ function renderCatalogue() {
   if (intro && activeCollection === 'scents') intro.textContent = 'Explore signature fragrances for every mood, moment and personal expression.';
   const startIndex = (currentPage - 1) * PRODUCTS_PER_PAGE;
   const pageProducts = visible.slice(startIndex, startIndex + PRODUCTS_PER_PAGE);
-  catalogueGrid.innerHTML = pageProducts.length ? pageProducts.map(productCard).join('') : '<div class="no-results"><p>No pieces matched your search.</p><button class="btn btn-outline" id="resetCatalogue">Clear filters</button></div>';
+  catalogueGrid.innerHTML = pageProducts.length ? pageProducts.map(productCard).join('') : '<div class="no-results"><p>No pieces matched your search.</p><button type="button" class="btn btn-outline" id="resetCatalogue">Clear filters</button></div>';
   renderCataloguePagination(totalProducts, totalPages);
   setupProductImageScroll(catalogueGrid);
 }

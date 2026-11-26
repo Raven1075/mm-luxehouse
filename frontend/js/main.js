@@ -40,7 +40,7 @@ function productCard(product) {
     return metadataKey && tagKey && (metadataKey === tagKey || metadataKey.includes(tagKey) || tagKey.includes(metadataKey));
   });
   const tagMarkup = !labelValues.length && legacyTag && !legacyMetadata ? `<span class="product-tag">${escapeHtml(legacyTag)}</span>` : '';
-  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="product.html?id=${product.id}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="product.html?id=${product.id}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div><div class="product-actions"><a href="product.html?id=${product.id}" class="card-link">View details</a>${product.available ? `<button class="quick-add" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)}" title="Add the first option to your bag">Add</button>` : ''}</div></div></article>`;
+  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="product.html?id=${product.id}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="product.html?id=${product.id}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div><div class="product-actions"><a href="product.html?id=${product.id}" class="card-link">View details</a>${product.available ? `<button type="button" class="quick-add" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)}" title="Add the first option to your bag">Add</button>` : ''}</div></div></article>`;
 }
 
 function productSkeletons(count = 4) {
@@ -86,7 +86,7 @@ function renderCart() {
   document.querySelectorAll('[data-cart-subtotal]').forEach(element => { element.textContent = Number.isFinite(subtotal) ? formatMoney(subtotal) : 'Review bag'; });
   document.querySelectorAll('[data-cart-total]').forEach(element => { element.textContent = Number.isFinite(subtotal) ? formatMoney(subtotal) : 'Review bag'; });
   document.querySelectorAll('[data-cart-items]').forEach(container => {
-    container.innerHTML = cart.length ? cart.map(item => { const line = resolveCartItem(item, getProductById); if (!line.valid) return `<div class="cart-row cart-row-invalid"><div><h4>Bag item needs attention</h4><p>${escapeHtml(line.reason)}</p></div><button class="remove-item" data-cart-remove="${escapeHtml(item.key || '')}" aria-label="Remove invalid item">×</button></div>`; const { product, item: safeItem, unitPrice } = line; return `<div class="cart-row"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}"><div><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(safeItem.color)}${safeItem.variant ? ` · ${escapeHtml(safeItem.variant)}` : ''}</p><strong>${formatMoney(unitPrice)}</strong><div class="qty-controls"><button data-cart-change="-1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Decrease quantity">−</button><span>${safeItem.qty}</span><button data-cart-change="1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Increase quantity">+</button></div></div><button class="remove-item" data-cart-remove="${escapeHtml(safeItem.key)}" aria-label="Remove ${escapeHtml(product.name)}">×</button></div>`; }).join('') : '<div class="empty-cart"><span>✧</span><h4>Your bag is waiting.</h4><p>Find a detail that feels like you.</p><a href="products.html" class="btn btn-primary">Explore products <span>↗</span></a></div>';
+    container.innerHTML = cart.length ? cart.map(item => { const line = resolveCartItem(item, getProductById); if (!line.valid) return `<div class="cart-row cart-row-invalid"><div><h4>Bag item needs attention</h4><p>${escapeHtml(line.reason)}</p></div><button type="button" class="remove-item" data-cart-remove="${escapeHtml(item.key || '')}" aria-label="Remove invalid item">×</button></div>`; const { product, item: safeItem, unitPrice } = line; return `<div class="cart-row"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}"><div><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(safeItem.color)}${safeItem.variant ? ` · ${escapeHtml(safeItem.variant)}` : ''}</p><strong>${formatMoney(unitPrice)}</strong><div class="qty-controls"><button type="button" data-cart-change="-1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Decrease quantity">−</button><span>${safeItem.qty}</span><button type="button" data-cart-change="1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Increase quantity">+</button></div></div><button type="button" class="remove-item" data-cart-remove="${escapeHtml(safeItem.key)}" aria-label="Remove ${escapeHtml(product.name)}">×</button></div>`; }).join('') : '<div class="empty-cart"><span>✧</span><h4>Your bag is waiting.</h4><p>Find a detail that feels like you.</p><a href="products.html" class="btn btn-primary">Explore products <span>↗</span></a></div>';
   });
 }
 
@@ -444,14 +444,23 @@ document.querySelectorAll('[data-newsletter]').forEach(form => form.addEventList
   }, { passive: true });
 })();
 document.querySelectorAll('[data-year]').forEach(element => { element.textContent = new Date().getFullYear(); });
-// On narrow screens the location map is part of the pre-footer journey, placed
-// immediately before the newsletter instead of leaving an empty-looking gap.
+// On mobile, keep the store map directly above the footer newsletter.
 (() => {
-  const map = document.querySelector('.footer-map'); const newsletter = document.querySelector('.newsletter-section'); const footer = document.querySelector('.site-footer');
-  if (!map || !newsletter || !footer) return;
-  const place = () => { if (window.matchMedia('(max-width: 700px)').matches) newsletter.parentNode.insertBefore(map, newsletter); else footer.querySelector('.footer-bottom')?.before(map); };
-  place(); window.addEventListener('resize', place, { passive: true });
+  const footer = document.querySelector('.site-footer');
+  const grid = footer?.querySelector('.footer-grid');
+  const map = footer?.querySelector('.footer-map');
+  const newsletter = footer?.querySelector('.footer-newsletter');
+  if (!footer || !grid || !map || !newsletter) return;
+  const desktopParent = map.parentNode;
+  const desktopNext = map.nextSibling;
+  const place = () => {
+    if (window.matchMedia('(max-width: 700px)').matches) grid.insertBefore(map, newsletter);
+    else if (map.parentNode !== desktopParent) desktopParent.insertBefore(map, desktopNext);
+  };
+  place();
+  window.addEventListener('resize', place, { passive: true });
 })();
+
 (() => {
   const saved = safeShopLocation();
   localStorage.setItem(SHOP_LOCATION_KEY, JSON.stringify(saved));

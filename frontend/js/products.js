@@ -72,21 +72,27 @@ function normaliseThemeValue(value) {
 }
 
 function productCollectionType(product) {
-  // Category labels may be hierarchical (for example, "Beauty › Perfumes")
-  // and classification attributes may be nested or differently cased.
+  // Prefer explicit catalogue classification. A scent must not become a watch
+  // merely because a secondary attribute or description happens to mention one.
   const flatten = value => {
     if (value == null) return '';
     if (Array.isArray(value)) return value.map(flatten).join(' ');
     if (typeof value === 'object') return Object.entries(value).map(([key, item]) => `${key} ${flatten(item)}`).join(' ');
     return String(value);
   };
-  const classification = flatten([
-    product?.category, product?.productType, product?.watchType,
-    product?.name, product?.tag, product?.attributes
-  ]).toLowerCase().replace(/[_-]+/g, ' ');
-  if (/\b(watch(?:es)?|wristwatch(?:es)?|timepiece(?:s)?|clock(?:s)?|horology)\b/.test(classification)) return 'timepieces';
-  if (/\b(perfume(?:s)?|parfum(?:s)?|fragrance(?:s)?|scent(?:s)?|cologne(?:s)?)\b/.test(classification)) return 'scents';
-  return '';
+  const normalise = value => flatten(value).toLowerCase().replace(/[_-]+/g, ' ');
+  const identify = value => {
+    const text = normalise(value);
+    const isWatch = /\b(watch(?:es)?|wristwatch(?:es)?|timepiece(?:s)?|horology)\b/.test(text);
+    const isScent = /\b(perfume(?:s)?|parfum(?:s)?|fragrance(?:s)?|scent(?:s)?|cologne(?:s)?|edp|edt|extrait|eau de parfum|eau de toilette)\b/.test(text);
+    if (isWatch !== isScent) return isWatch ? 'timepieces' : 'scents';
+    return '';
+  };
+  for (const value of [product?.category, product?.productType, product?.type, product?.watchType]) {
+    const result = identify(value);
+    if (result) return result;
+  }
+  return identify([product?.name, product?.tag, product?.attributes, product?.description]);
 }
 
 function productTheme(product) {
