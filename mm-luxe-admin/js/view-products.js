@@ -152,7 +152,7 @@ async function optimiseProductImage(file) {
       const definition = categoryRows.find(item => item._id === category.value);
       const standard = [
         ...(definition?.slug === 'watches' ? [
-          { key: 'watch_type', label: 'Watch type', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Other'], current: product.attributes?.watch_type || product.productType || '' }
+          { key: 'watch_type', label: 'Watch type', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Sport Chronograph', 'Sport', 'Other'], current: product.attributes?.watch_type || product.productType || '' }
         ] : definition?.slug === 'perfumes' ? [
           { key: 'fragrance_type', label: 'Fragrance type', options: [], type: 'text', current: product.attributes?.fragrance_type || product.productType || '' }
         ] : [{ key: 'product_type', label: 'Type', options: [], current: product.productType || '' }]),

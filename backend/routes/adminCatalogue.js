@@ -305,7 +305,7 @@ router.get('/categories', requirePermission('products:read'), async (req, res, n
     }
     const watchDefinition = [
       { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
-      { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Other'], required: false, unit: '' },
+      { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Sport Chronograph', 'Sport', 'Other'], required: false, unit: '' },
       { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex'], required: false, unit: '' },
       { key: 'case_diameter', label: 'Case diameter', type: 'select', options: ['24', '26', '28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50'], required: false, unit: 'mm' },
       { key: 'band_width', label: 'Band width', type: 'select', options: ['10', '12', '14', '16', '18', '20', '22', '24', '26'], required: false, unit: 'mm' }
