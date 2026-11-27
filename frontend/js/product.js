@@ -91,7 +91,26 @@ function renderProductPage() {
   let selectedColor = hasColourOptions ? detailProduct.colors[0] : 'Default';
   const configuredDefault = detailProduct.variants.find(variant => variant.id === detailProduct.defaultVariantId);
   let selectedVariant = detailProduct.variationsEnabled ? (configuredDefault || null) : { name: '', price: detailProduct.salePrice, regularPrice: detailProduct.regularPrice, salePrice: detailProduct.salePrice, hasDiscount: detailProduct.hasDiscount, discountPercentage: detailProduct.discountPercentage };
-  const relatedProducts = products.filter(product => product.category === detailProduct.category && product.id !== detailProduct.id).slice(0, 4);
+  // Randomise the 'More for your edit' recommendations on each product view,
+  // while keeping every suggestion in the same category AND audience.
+  const audienceKey = product => {
+    const raw = product?.attributes?.audience ?? product?.audience ?? product?.gender ?? '';
+    const values = Array.isArray(raw) ? raw : String(raw).split(/[;,|]/);
+    return values.map(value => String(value).trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean).sort().join('|');
+  };
+  const currentCategory = String(detailProduct.category || '').trim().toLowerCase();
+  const currentAudience = audienceKey(detailProduct);
+  const relatedPool = products.filter(product =>
+    product.id !== detailProduct.id &&
+    String(product.category || '').trim().toLowerCase() === currentCategory &&
+    audienceKey(product) === currentAudience
+  );
+  // Fisher-Yates shuffle avoids always favouring the first products in the catalogue.
+  for (let index = relatedPool.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [relatedPool[index], relatedPool[swapIndex]] = [relatedPool[swapIndex], relatedPool[index]];
+  }
+  const relatedProducts = relatedPool.slice(0, 4);
   const images = detailProduct.images.length ? detailProduct.images : [detailProduct.image];
   const videos = Array.isArray(detailProduct.videos)
     ? detailProduct.videos.filter(source => typeof source === 'string' && source.trim())
