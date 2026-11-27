@@ -91,14 +91,17 @@
     NAV.forEach(group => {
       const items = group.items.filter(allowed);
       if (!items.length) return;
-      nav.appendChild(h('div', { class: 'nav-label' }, group.label));
+      const section = h('section', { class: 'nav-section' }, h('div', { class: 'nav-label' }, group.label));
       items.forEach(item => {
-        const link = h('a', { href: `#${item.path}`, dataset: { path: item.path }, onclick: closeMenu }, MM.icon(item.icon), item.text);
-        links.push(link); nav.appendChild(link);
+        const link = h('a', { href: `#${item.path}`, dataset: { path: item.path }, onclick: closeMenu, title: item.text }, MM.icon(item.icon), h('span', null, item.text));
+        links.push(link); section.appendChild(link);
       });
+      nav.appendChild(section);
     });
     sidebar.appendChild(nav);
-    sidebar.appendChild(h('div', { class: 'side-foot' }, `${user.role.replace('_', ' ')} · signed in`));
+    sidebar.appendChild(h('div', { class: 'side-foot' },
+      h('div', { class: 'side-user' }, h('span', { class: 'side-user-avatar' }, MM.initials(user.name)), h('span', { class: 'side-user-copy' }, h('strong', null, user.name), h('small', null, user.role.replaceAll('_', ' ')))),
+      h('span', { class: 'side-foot-note' }, 'SECURE ADMIN WORKSPACE')));
 
     const themeBtn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Toggle light and dark mode', onclick: () => { const t = MM.toggleTheme(); themeBtn.replaceChildren(MM.icon(t === 'dark' ? 'sun' : 'moon')); } }, MM.icon(currentTheme() === 'dark' ? 'sun' : 'moon'));
     const storefrontBtn = h('button', { class: 'icon-btn', type: 'button', title: 'Open storefront', 'aria-label': 'Open storefront', onclick: async () => {
@@ -125,9 +128,13 @@
       document.querySelector('.topbar').appendChild(pop);
       setTimeout(() => document.addEventListener('click', closePop), 0);
     };
+    const context = h('div', { class: 'topbar-context' },
+      h('span', { class: 'topbar-kicker' }, 'M&M LUXE HOUSE'),
+      h('strong', { class: 'topbar-title' }, 'Administration'),
+      h('span', { class: 'topbar-subtitle' }, 'Store operations and insights'));
     const topbar = h('header', { class: 'topbar' },
       h('button', { class: 'icon-btn menu-btn', type: 'button', 'aria-label': 'Open menu', onclick: () => { sidebar.classList.add('open'); backdrop.hidden = false; } }, MM.icon('menu')),
-      h('div', { class: 'grow' }), shopSlot, storefrontBtn, themeBtn, avatar);
+      context, h('div', { class: 'grow' }), shopSlot, storefrontBtn, themeBtn, avatar);
     const main = h('div', { class: 'main' }, topbar, h('main', { class: 'content', id: 'view' }));
     document.getElementById('app').replaceChildren(h('div', { class: 'app' }, sidebar, backdrop, main));
     MM.shell = {

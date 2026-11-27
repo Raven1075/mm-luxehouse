@@ -47,6 +47,7 @@ function collectionProducts() {
 function collectionAttributeConfig() {
   if (activeCollection === 'timepieces') return [
     { key: 'watchType', label: 'Watch type', aliases: ['watchType', 'productType', 'watch_type', 'type'] },
+    { key: 'colors', label: 'Colour', aliases: ['colors', 'colour', 'color'] },
     { key: 'gender', label: 'Designed for', aliases: ['gender', 'audience'] }
   ];
   if (activeCollection === 'scents') return [
@@ -64,6 +65,12 @@ function collectionAttributeConfig() {
 
 function getAttribute(product, config) {
   return attributeValue(product, config.aliases);
+}
+
+function getAttributeValues(product, config) {
+  const value = getAttribute(product, config);
+  if (Array.isArray(value)) return uniqueValues(value);
+  return uniqueValues(String(value || '').split(/[|,;]/));
 }
 
 function priceOptions(items) {
@@ -121,7 +128,7 @@ function renderDynamicFilters(items) {
   const search = catalogueControls.querySelector('#catalogueSearch');
   const sort = catalogueControls.querySelector('#sortProducts');
   const configs = collectionAttributeConfig();
-  const fields = configs.map(config => ({ ...config, values: uniqueValues(items.map(product => getAttribute(product, config))) })).filter(config => config.values.length);
+  const fields = configs.map(config => ({ ...config, values: uniqueValues(items.flatMap(product => getAttributeValues(product, config))) })).filter(config => config.values.length);
   const prices = priceOptions(items);
   const current = selectedFilters;
   const selectMarkup = (key, label, values) => `<label class="catalogue-filter-field"><span>${escapeCatalogueHtml(label)}</span><select data-filter="${escapeCatalogueHtml(key)}" aria-label="Filter by ${escapeCatalogueHtml(label)}"><option value="">All ${escapeCatalogueHtml(label.toLowerCase())}</option>${values.map(value => {
@@ -138,7 +145,6 @@ function renderDynamicFilters(items) {
   }
   host.innerHTML = `${fields.map(field => selectMarkup(field.key, field.label, field.values)).join('')}
     ${prices.length ? selectMarkup('price', 'Price range', prices) : ''}
-    ${selectMarkup('availability', 'Availability', [{ value: 'in-stock', label: 'In stock' }, { value: 'out-of-stock', label: 'Out of stock' }])}
     <button type="button" class="catalogue-clear-filters" id="clearCatalogueFilters">Clear filters</button>`;
   host.querySelectorAll('select[data-filter]').forEach(select => select.addEventListener('change', () => {
     selectedFilters[select.dataset.filter] = select.value;
@@ -175,7 +181,7 @@ function applySelectedFilters(items) {
     if (selectedBrand && normaliseText(product.brand).toLocaleLowerCase() !== selectedBrand.toLocaleLowerCase()) return false;
     for (const config of configs) {
       const selected = selectedFilters[config.key];
-      if (selected && getAttribute(product, config) !== selected) return false;
+      if (selected && !getAttributeValues(product, config).some(value => value.toLocaleLowerCase() === selected.toLocaleLowerCase())) return false;
     }
     if (selectedFilters.price) {
       const price = Number(product.salePrice ?? product.price);
@@ -184,8 +190,6 @@ function applySelectedFilters(items) {
       const above = selectedFilters.price.match(/^(\d+)\+$/);
       if (above && price < Number(above[1])) return false;
     }
-    if (selectedFilters.availability === 'in-stock' && !product.available) return false;
-    if (selectedFilters.availability === 'out-of-stock' && product.available) return false;
     return true;
   });
 }

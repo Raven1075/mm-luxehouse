@@ -1006,3 +1006,11 @@ button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: n
   .catalogue-filter-field select { min-height: 46px; font-size: 12px; }
   .catalogue-clear-filters { min-height: 46px; }
 }
+
+/* Mobile product page: media extras sit after purchase actions and before description. */
+@media (max-width: 760px) {
+  .product-detail-info > .product-videos { margin: 22px 0 0; }
+  .product-detail-info > .product-media-features { margin: 18px 0 0; padding: 0; }
+  .product-detail-info > .product-videos video { display: block; width: 100%; max-height: 420px; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 10px; background: #111; }
+  .product-detail-info > .product-media-features .product-key-features { margin: 0; }
+}

@@ -134,6 +134,37 @@ function renderProductPage() {
     if (media && mediaFeatures) media.insertBefore(videoList, mediaFeatures);
     else media?.appendChild(videoList);
   }
+
+  // On phones, keep the purchase decision together: image first, then product
+  // options and ordering actions, followed by video/features before description.
+  // Desktop retains the media-column placement beneath the image gallery.
+  const productMedia = productPage.querySelector('.product-detail-media');
+  const productInfo = productPage.querySelector('.product-detail-info');
+  const mediaFeatures = productMedia?.querySelector('.product-media-features');
+  const videoList = productMedia?.querySelector('.product-videos');
+  const detailActions = productInfo?.querySelector('.detail-actions');
+  const mobileProductLayout = window.matchMedia('(max-width: 760px)');
+  const arrangeProductMediaContent = () => {
+    if (!productMedia || !productInfo || !detailActions) return;
+    if (mobileProductLayout.matches) {
+      let anchor = detailActions;
+      if (videoList) { anchor.insertAdjacentElement('afterend', videoList); anchor = videoList; }
+      if (mediaFeatures) anchor.insertAdjacentElement('afterend', mediaFeatures);
+    } else {
+      // Rebuild the original desktop order: gallery, video, key features.
+      if (mediaFeatures) productMedia.appendChild(mediaFeatures);
+      if (videoList) {
+        if (mediaFeatures) productMedia.insertBefore(videoList, mediaFeatures);
+        else productMedia.appendChild(videoList);
+      }
+    }
+  };
+  arrangeProductMediaContent();
+  if (typeof mobileProductLayout.addEventListener === 'function') {
+    mobileProductLayout.addEventListener('change', arrangeProductMediaContent);
+  } else if (typeof mobileProductLayout.addListener === 'function') {
+    mobileProductLayout.addListener(arrangeProductMediaContent);
+  }
   // Product image viewer: click/tap the main image for fullscreen, zoom with controls or pinch.
   const heroImage = document.getElementById('heroProductImage');
   const imageViewer = document.createElement('div');
