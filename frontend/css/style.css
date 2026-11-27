@@ -1082,3 +1082,6 @@ button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: n
   .cart-drawer .drawer-header { padding-bottom: 14px; }
   .cart-drawer .cart-items { padding: 10px 0; }
 }
+
+/* Product identifier shown as a quiet catalogue detail. */
+.product-sku{margin:0 0 12px;color:var(--muted);font-size:10px;letter-spacing:.12em;text-transform:uppercase}

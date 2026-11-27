@@ -1,4 +1,5 @@
 const express = require('express');
+const { generateProductSku } = require('../services/productSku');
 const mongoose = require('mongoose');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
@@ -278,7 +279,8 @@ router.post('/products/import', requirePermission('products:manage'), express.te
     let last = await Product.findOne(scope(req)).sort({ legacyId: -1 }).select('legacyId').lean();
     const created = [];
     for (const item of valid) {
-      const product = await Product.create({ ...scope(req), ...item.product, categoryId: item.category._id, slug: slugify(item.product.name), legacyId: last ? last.legacyId + 1 : 1 });
+      const sku = await generateProductSku(req.shop?._id || null, item.category.name);
+      const product = await Product.create({ ...scope(req), ...item.product, sku, categoryId: item.category._id, slug: slugify(item.product.name), legacyId: last ? last.legacyId + 1 : 1 });
       last = product;
       await audit(req, 'product.created', 'Product', product._id, { name: product.name, source: 'spreadsheet_import' });
       created.push(product._id);
@@ -483,7 +485,8 @@ router.post('/products', requirePermission('products:manage'), async (req, res, 
     if (data.attributes === null) return res.status(400).json({ message: 'Complete the required category attributes and choose valid options.' });
     const lastProduct = await Product.findOne(scope(req)).sort({ legacyId: -1 }).lean();
     const { defaultVariantName, ...productFields } = data;
-    const product = await Product.create({ ...scope(req), ...productFields, categoryId: category._id, slug: slugify(data.name), legacyId: lastProduct ? lastProduct.legacyId + 1 : 1 });
+    const sku = await generateProductSku(req.shop?._id || null, category.name);
+    const product = await Product.create({ ...scope(req), ...productFields, sku, categoryId: category._id, slug: slugify(data.name), legacyId: lastProduct ? lastProduct.legacyId + 1 : 1 });
     if (defaultVariantName) { product.defaultVariantId = product.variants.find(variant => variant.name === defaultVariantName)?._id || null; await product.save(); }
     await audit(req, 'product.created', 'Product', product._id, { name: product.name });
     const populated = await product.populate('categoryId', 'name');

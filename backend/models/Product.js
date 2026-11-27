@@ -10,6 +10,7 @@ const variantSchema = new mongoose.Schema({
 const schema = new mongoose.Schema({
   shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', default: null, index: true },
   legacyId: { type: Number, required: true, min: 1 },
+  sku: { type: String, trim: true, uppercase: true, maxlength: 40, default: null },
   categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
   brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand', default: null, index: true },
   slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 120 },
@@ -43,6 +44,7 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, suppressReservedKeysWarning: true });
 
 schema.index({ shopId: 1, legacyId: 1 }, { unique: true });
+schema.index({ shopId: 1, sku: 1 }, { unique: true, partialFilterExpression: { sku: { $type: 'string' } } });
 schema.index({ shopId: 1, slug: 1 }, { unique: true });
 
 // Keep invalid pricing out even when a product is written outside the admin

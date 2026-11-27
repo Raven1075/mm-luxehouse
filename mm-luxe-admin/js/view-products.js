@@ -75,7 +75,7 @@ async function optimiseProductImage(file) {
       const stock = product.stockQuantity === null ? h('span', { class: 'muted' }, 'Not tracked') : product.stockQuantity === 0 ? ui.badge('Out of stock', 'bad') : product.stockQuantity <= 5 ? ui.badge(`${product.stockQuantity} left`, 'warn') : String(product.stockQuantity);
       return h('tr', { class: 'click', onclick: () => MM.go(`/products/${product._id}`) },
         canManage ? h('td', { class: 'nolabel', onclick: event => event.stopPropagation() }, box) : null,
-        h('td', { class: 'nolabel' }, h('div', { class: 'actions' }, h('img', { class: 'thumb', src: MM.assetUrl(product.image), alt: '', loading: 'lazy' }), h('div', null, h('span', { class: 'cell-main' }, product.name), h('div', { class: 'small muted' }, `#${product.id}`)))),
+        h('td', { class: 'nolabel' }, h('div', { class: 'actions' }, h('img', { class: 'thumb', src: MM.assetUrl(product.image), alt: '', loading: 'lazy' }), h('div', null, h('span', { class: 'cell-main' }, product.name), h('div', { class: 'small muted' }, `SKU: ${product.sku || 'Pending migration'}`)))),
         h('td', { 'data-label': 'Category' }, product.categoryPath || product.category, product.categoryActive === false ? [' ', ui.badge('Hidden', 'warn')] : null),
         h('td', { 'data-label': 'Price', class: 'num nowrap' }, product.salePrice != null && product.salePrice < (product.regularPrice ?? product.price) ? h('span', null, MM.money(product.salePrice), h('br'), h('s', { class: 'muted small' }, MM.money(product.regularPrice ?? product.price))) : MM.money(product.price)),
         h('td', { 'data-label': 'Stock' }, stock),
@@ -513,7 +513,7 @@ async function optimiseProductImage(file) {
     if (!isNew) {
       const stock = product.stockQuantity === null ? 'Not tracked' : `${product.stockQuantity} in stock`;
       side.push(h('div', { class: 'card card-pad' }, h('h3', { class: 'mb' }, 'Details'), h('dl', { class: 'kv' },
-        h('dt', null, 'Product no.'), h('dd', null, `#${product.id}`), h('dt', null, 'Stock'), h('dd', null, stock),
+        h('dt', null, 'SKU'), h('dd', null, product.sku || 'Pending migration'), h('dt', null, 'Stock'), h('dd', null, stock),
         h('dt', null, 'Status'), h('dd', null, product.archived ? ui.badge('Archived', 'plain') : ui.badge('Active', 'ok')),
         h('dt', null, 'Updated'), h('dd', null, MM.when(product.updatedAt))),
         MM.session.can('inventory:manage') && !product.archived ? h('div', { class: 'mt' }, h('button', { class: 'btn sm', type: 'button', onclick: () => MM.inventory.updateStock(product, () => MM.render()) }, 'Update stock')) : null));

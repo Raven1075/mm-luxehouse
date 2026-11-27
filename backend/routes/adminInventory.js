@@ -41,7 +41,7 @@ router.get('/', requirePermission('inventory:read'), async (req, res, next) => {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
     const sort = req.query.sort === 'stock' ? { stockQuantity: 1, name: 1 } : { name: 1 };
-    const [products, total] = await Promise.all([Product.find(filter).select('legacyId name available stockQuantity price image categoryId').populate('categoryId', 'name').sort(sort).skip((page - 1) * limit).limit(limit).lean(), Product.countDocuments(filter)]);
+    const [products, total] = await Promise.all([Product.find(filter).select('legacyId sku name available stockQuantity price image categoryId').populate('categoryId', 'name').sort(sort).skip((page - 1) * limit).limit(limit).lean(), Product.countDocuments(filter)]);
     res.json({ inventory: products.map(product => ({ ...product, category: product.categoryId?.name || '' })), pagination: { page, limit, total, pages: Math.ceil(total / limit) }, lowStockThreshold: 5 });
   } catch (error) { next(error); }
 });
