@@ -7,6 +7,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const mongoose = require('mongoose');
+const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { generateProductSku } = require('../services/productSku');
 const { invalidateStorefrontCatalogue } = require('../services/cache');
@@ -17,9 +18,16 @@ async function migrateProductCodes() {
   // Include every product, not only records with a missing SKU. Internal
   // legacyId values are deliberately never read-modified-written here.
   const products = await Product.find({})
-    .populate('categoryId', 'name')
     .sort({ createdAt: 1, _id: 1 })
     .lean();
+
+  // Read category names directly rather than using populate(). This keeps the
+  // one-off migration independent of Mongoose model-ref registration order.
+  const categoryIds = [...new Set(products.map(product => product.categoryId).filter(Boolean).map(String))];
+  const categories = categoryIds.length
+    ? await Category.find({ _id: { $in: categoryIds } }).select('name').lean()
+    : [];
+  const categoryNames = new Map(categories.map(category => [String(category._id), category.name]));
 
   if (!products.length) {
     console.log('No products found. Nothing to renumber.');
@@ -33,7 +41,7 @@ async function migrateProductCodes() {
   const generatedThisRun = new Set();
   let updated = 0;
   for (const product of products) {
-    const categoryName = product.categoryId?.name || 'Product';
+    const categoryName = categoryNames.get(String(product.categoryId)) || 'Product';
     const tenantKey = product.shopId ? String(product.shopId) : 'global';
     let sku = await generateProductSku(product.shopId || null, categoryName);
     while (generatedThisRun.has(`${tenantKey}:${sku}`)) {
