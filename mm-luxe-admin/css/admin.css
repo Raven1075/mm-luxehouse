@@ -494,3 +494,118 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 /* Multi-value watch type picker */
 .multi-select-input{min-height:112px;padding:8px 10px;border-radius:10px;background:var(--surface, #fff);}
 .multi-select-input option{padding:7px 9px;border-radius:5px;}
+
+/* ---------- M&M Luxe House: refined production admin system ---------- */
+:root{
+  --bg:#f6f7f9;--surface:#fff;--surface-2:#f1f3f6;--ink:#202938;--muted:#737d8c;
+  --line:#e7e9ed;--line-strong:#d9dde4;--primary:#152b4d;--on-primary:#fff;
+  --primary-hover:#0e203b;--accent:#ad806b;--side-bg:#142744;--side-ink:#edf1f7;
+  --side-muted:#aab5c5;--side-active:rgba(255,255,255,.105);
+  --shadow:0 1px 2px rgba(20,35,58,.035),0 8px 24px rgba(20,35,58,.045);
+  --ring:0 0 0 3px rgba(173,128,107,.19);--radius:12px;
+}
+:root[data-theme='dark']{
+  --bg:#171a1f;--surface:#20242a;--surface-2:#282d34;--ink:#f0f2f5;--muted:#a6afbb;
+  --line:#343a43;--line-strong:#454d58;--primary:#e8edf5;--on-primary:#171a1f;
+  --primary-hover:#fff;--accent:#d2a48d;--side-bg:#111b2a;--side-ink:#edf1f7;
+  --side-muted:#9daabd;--side-active:rgba(255,255,255,.1);
+  --shadow:0 2px 8px rgba(0,0,0,.18),0 12px 28px rgba(0,0,0,.12);
+}
+body{font-size:13.5px;line-height:1.55;letter-spacing:.002em}
+.app{grid-template-columns:238px minmax(0,1fr);background:var(--bg)}
+.sidebar{padding:22px 13px 16px;background:var(--side-bg);border-right:1px solid rgba(255,255,255,.055)}
+.side-brand{padding:3px 9px 20px;margin-bottom:12px;gap:11px}
+.side-brand img{width:40px;height:40px;object-fit:contain;border-radius:11px;padding:3px}
+.side-brand strong{font-size:15px;letter-spacing:.005em}
+.side-brand small{font-size:8px;letter-spacing:.19em}
+.nav{gap:3px}
+.nav-label{padding:16px 12px 6px;font-size:8px;letter-spacing:.18em;font-weight:700}
+.nav a{min-height:39px;padding:9px 11px;gap:11px;border-radius:8px;font-size:12.5px;color:#dce3ed;transition:background .15s ease,color .15s ease}
+.nav a:hover{background:rgba(255,255,255,.075);color:#fff}
+.nav a[aria-current='page']{background:rgba(255,255,255,.12);color:#fff;font-weight:600}
+.nav a[aria-current='page']::before{left:-13px;top:10px;bottom:10px;width:2px;background:#c39b85}
+.side-foot{font-size:10px;line-height:1.6;padding:13px 9px 2px}
+.main{min-width:0;background:var(--bg)}
+.topbar{min-height:64px;padding:10px clamp(18px,3vw,38px);background:color-mix(in srgb,var(--surface) 94%,transparent);border-bottom:1px solid var(--line);box-shadow:0 1px 2px rgba(20,35,58,.025)}
+.content{max-width:1480px;padding:30px clamp(18px,3vw,42px) 42px}
+.page-head{margin-bottom:24px;align-items:center}
+.eyebrow{font-size:8px;letter-spacing:.2em;margin-bottom:7px}
+.eyebrow::before{width:17px}
+.page-head h1{font-family:var(--sans);font-size:clamp(25px,2.5vw,31px);font-weight:650;letter-spacing:-.045em;line-height:1.2;color:var(--ink)}
+.page-head h1 em{font-style:normal;color:var(--accent)}
+.page-head p{font-size:12.5px;margin-top:6px;color:var(--muted);max-width:720px}
+.card{border-radius:11px;box-shadow:var(--shadow);border:1px solid var(--line);background:var(--surface)}
+.card-pad{padding:20px}
+.card-head{padding:15px 19px;background:var(--surface);border-bottom:1px solid var(--line)}
+.card h2,.card h3{font-family:var(--sans);font-size:15px;font-weight:650;letter-spacing:-.015em;color:var(--ink)}
+.grid{gap:14px}
+.stat{padding:18px;border-radius:11px;box-shadow:var(--shadow)}
+.stat::after{height:2px;opacity:.65}
+.stat .k{font-size:8px;letter-spacing:.13em}
+.stat .v{font-family:var(--sans);font-size:27px;font-weight:650;letter-spacing:-.045em;color:var(--ink)}
+.stat .s{font-size:11px;color:var(--muted)}
+.btn{min-height:36px;padding:8px 13px;border-radius:7px;font-size:12px;font-weight:600;box-shadow:none;transition:background .14s ease,border-color .14s ease,color .14s ease}
+.btn:hover{transform:none}
+.btn.primary{background:#203a60;border-color:#203a60;color:#fff;box-shadow:none}
+.btn.primary:hover{background:#162d4d;border-color:#162d4d}
+.btn.ghost:hover{background:var(--surface-2)}
+.field{gap:6px;margin-bottom:15px}
+.field label,.label{font-size:9px;letter-spacing:.095em;font-weight:700;color:#657184}
+:root[data-theme='dark'] .field label,:root[data-theme='dark'] .label{color:#c0c8d3}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=url],input[type=date],input[type=search],select,textarea{min-height:39px;padding:9px 11px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface);font-size:12.5px;box-shadow:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:var(--ring)}
+textarea{min-height:105px}
+.toolbar{gap:8px;margin-bottom:14px}
+.chip{border-radius:7px;padding:6px 11px}
+.table-wrap{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:auto}
+table{font-size:12px}
+th{padding:11px 14px;background:var(--surface-2);font-size:8px;letter-spacing:.12em;color:var(--muted);font-weight:700}
+td{padding:12px 14px;border-color:var(--line);line-height:1.45}
+tbody tr:last-child td{border-bottom:0}
+tr.click:hover td{background:color-mix(in srgb,var(--accent) 4%,var(--surface))}
+.thumb{width:42px;height:42px;border-radius:8px}
+.pager{padding:12px 14px;background:var(--surface-2)}
+.tabs{gap:4px;margin-bottom:15px}
+.tab{padding:9px 12px;font-size:11px;border-radius:6px 6px 0 0}
+.pipeline a{border-radius:9px;padding:12px 9px}
+.pipeline b{font-family:var(--sans);font-size:22px;font-weight:650}
+.modal{border-radius:12px}
+.modal header h2{font-family:var(--sans);font-size:17px;font-weight:650}
+.login{background:radial-gradient(ellipse at 12% 12%,rgba(173,128,107,.10),transparent 34%),#f3f5f7}
+.login-card{width:min(410px,100%);padding:36px 34px 28px;border-radius:14px;box-shadow:0 18px 50px rgba(19,37,62,.09);border:1px solid #e6e9ee}
+.login-card img{width:76px;height:76px;border-radius:12px;box-shadow:none;border:1px solid #edf0f3}
+.login-card h1{font-family:var(--sans);font-size:25px;font-weight:650;letter-spacing:-.04em}
+.login-card .lede{font-size:12px;color:#7b8491}
+.login-foot{font-size:8px;letter-spacing:.16em}
+/* Closed-by-default watch-type checklist */
+.watch-type-picker{position:relative;width:100%;font-size:12.5px}
+.watch-type-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;padding:9px 11px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface);cursor:pointer;color:var(--ink);user-select:none}
+.watch-type-summary::-webkit-details-marker{display:none}
+.watch-type-summary::marker{content:''}
+.watch-type-summary:hover{border-color:var(--accent)}
+.watch-type-selected{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.watch-type-picker:not([open]) .watch-type-selected:empty::before{content:'Choose watch types'}
+.watch-type-chevron{flex:none;color:var(--muted);font-size:16px;line-height:1;transition:transform .15s ease}
+.watch-type-picker[open] .watch-type-chevron{transform:rotate(180deg)}
+.watch-type-options{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:25;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:7px;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 12px 30px rgba(20,35,58,.15);max-height:230px;overflow:auto}
+.watch-type-option{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 9px;border-radius:6px;cursor:pointer;color:var(--ink);font-size:12px;font-weight:500}
+.watch-type-option:hover{background:var(--surface-2)}
+.watch-type-option input{width:15px;height:15px;flex:none;margin:0;accent-color:var(--accent)}
+@media(max-width:900px){
+ .app{grid-template-columns:1fr}
+ .sidebar{padding:20px 14px 15px}
+ .content{padding:23px 18px 34px}
+ .topbar{min-height:60px;padding:9px 16px}
+}
+@media(max-width:600px){
+ .content{padding:17px 12px 28px}
+ .page-head{align-items:flex-start;margin-bottom:17px}
+ .page-head h1{font-size:25px}
+ .card-pad{padding:15px}
+ .card-head{padding:13px 15px}
+ .stat{padding:14px 13px}
+ .stat .v{font-size:22px}
+ .toolbar>*{width:auto!important}
+ .watch-type-options{grid-template-columns:1fr;max-height:210px}
+ .login-card{padding:30px 22px 24px}
+}

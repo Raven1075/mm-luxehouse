@@ -169,12 +169,28 @@ async function optimiseProductImage(file) {
       if (definition?.slug === 'watches' && knownKeys.has('band_width')) shownStandard.push({ key: 'band_width', label: 'Band width (mm)', options: ['10', '12', '14', '16', '18', '20', '22', '24', '26'], current: product.attributes?.band_width || '' });
       attributeControls = [...shownStandard, ...configured].map(item => {
         const currentValues = item.multiple ? String(item.current || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean) : [];
-        const control = item.type === 'text' ? h('input', { type: 'text', value: item.current, autocomplete: 'on', maxlength: '120', placeholder: item.placeholder || `Type ${item.label.toLowerCase()}` }) : item.options.length
-          ? h('select', item.multiple ? { multiple: true, size: '5', class: 'multi-select-input', 'aria-label': `${item.label}; select one or more` } : { value: item.current }, [
-            ...(!item.multiple ? [h('option', { value: '' }, 'Choose…')] : []),
-            ...item.options.map(option => h('option', { value: option, selected: item.multiple && currentValues.some(value => value.toLowerCase() === option.toLowerCase()) }, option))
-          ])
-          : h('input', { type: item.type === 'number' ? 'number' : 'text', value: item.current, min: item.type === 'number' ? '0' : undefined, step: item.type === 'number' ? 'any' : undefined, maxlength: '120' });
+        let control;
+        if (item.multiple && item.options.length) {
+          // A closed-by-default disclosure picker is easier to understand than a permanently
+          // expanded native <select multiple>, especially on touch devices.
+          const summaryText = h('span', { class: 'watch-type-selected' }, currentValues.length ? currentValues.join(', ') : 'Choose watch types');
+          const summary = h('summary', { class: 'watch-type-summary', 'aria-label': 'Choose one or more watch types' }, summaryText, h('span', { class: 'watch-type-chevron', 'aria-hidden': 'true' }, '⌄'));
+          const options = h('div', { class: 'watch-type-options' }, item.options.map(option => {
+            const checkbox = h('input', { type: 'checkbox', value: option, checked: currentValues.some(value => value.toLowerCase() === option.toLowerCase()) });
+            checkbox.addEventListener('change', () => {
+              const selected = [...options.querySelectorAll('input:checked')].map(input => input.value);
+              summaryText.textContent = selected.length ? selected.join(', ') : 'Choose watch types';
+            });
+            return h('label', { class: 'watch-type-option' }, checkbox, h('span', {}, option));
+          }));
+          control = h('details', { class: 'watch-type-picker' }, summary, options);
+          control.multiple = true;
+          Object.defineProperty(control, 'selectedOptions', { get: () => [...control.querySelectorAll('.watch-type-options input:checked')].map(input => ({ value: input.value })) });
+        } else {
+          control = item.type === 'text' ? h('input', { type: 'text', value: item.current, autocomplete: 'on', maxlength: '120', placeholder: item.placeholder || `Type ${item.label.toLowerCase()}` }) : item.options.length
+            ? h('select', { value: item.current }, [h('option', { value: '' }, 'Choose…'), ...item.options.map(option => h('option', { value: option }, option))])
+            : h('input', { type: item.type === 'number' ? 'number' : 'text', value: item.current, min: item.type === 'number' ? '0' : undefined, step: item.type === 'number' ? 'any' : undefined, maxlength: '120' });
+        }
         return { key: item.key, attribute: { label: item.label, required: item.required || false, multiple: !!item.multiple }, control };
       });
       dynamicAttributes.replaceChildren(...attributeControls.map(({ attribute, control }) => ui.field({ label: `${attribute.label}${attribute.required ? ' *' : ''}`, control, hint: attribute.multiple ? 'Select one or more watch types. Selected names appear separated by commas on the storefront.' : undefined })));
