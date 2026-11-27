@@ -1051,3 +1051,34 @@ button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: n
   .product-detail-info .detail-actions [data-enquire-whatsapp] { grid-column: 1 / -1; min-height: 39px; }
   .product-detail-info .detail-actions .detail-add { margin-top: 0; }
 }
+
+
+/* Desktop catalogue controls: compact dimensions with legible type. */
+@media (min-width: 701px) {
+  .catalogue-filter-panel { border-radius: 7px; }
+  .catalogue-filter-summary { min-height: 38px; padding: 7px 12px; }
+  .catalogue-filter-summary-title { font-size: 12px; }
+  .catalogue-filter-summary-meta { font-size: 11px; }
+  .catalogue-filter-panel-content { padding: 0 12px 11px; }
+  .catalogue-filter-grid { grid-template-columns: repeat(4, minmax(135px, 1fr)); gap: 10px 12px; }
+  .catalogue-filter-field { min-width: 0; gap: 5px; font-size: 10px; letter-spacing: .065em; }
+  .catalogue-filter-field select { min-height: 39px; padding: 8px 30px 8px 11px; font-size: 12px; line-height: 1.3; }
+  .catalogue-clear-filters { min-height: 34px; font-size: 11px; padding-inline: 12px; }
+}
+
+/* Consistent sliding bag on desktop and mobile. */
+.cart-drawer { width: min(460px, 100vw); padding: 26px clamp(18px, 2.5vw, 30px); overscroll-behavior: contain; }
+.cart-drawer.open { visibility: visible; }
+.cart-drawer:not(.open) { visibility: hidden; transition: transform .3s ease, visibility .3s; }
+.cart-drawer.open { transition: transform .3s ease, visibility 0s; }
+.drawer-backdrop { cursor: pointer; }
+.cart-drawer .drawer-header { flex: 0 0 auto; }
+.cart-drawer .cart-items { min-height: 100px; overscroll-behavior: contain; }
+.cart-drawer .cart-footer { flex: 0 0 auto; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+.cart-drawer .checkout-btn { min-height: 44px; padding: 11px 16px; font-size: 11px; letter-spacing: .045em; }
+.cart-link:focus-visible, .cart-drawer button:focus-visible, .cart-drawer a:focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; }
+@media (max-width: 700px) {
+  .cart-drawer { width: min(420px, 100vw); padding: 20px 18px max(16px, env(safe-area-inset-bottom)); }
+  .cart-drawer .drawer-header { padding-bottom: 14px; }
+  .cart-drawer .cart-items { padding: 10px 0; }
+}

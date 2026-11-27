@@ -255,7 +255,7 @@ function renderProductPage() {
   document.getElementById('detailAdd')?.addEventListener('click', () => addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' }));
   document.querySelector('[data-buy-now]')?.addEventListener('click', () => {
     if (!detailProduct.available) return;
-    if (addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '' })) window.location.href = 'checkout.html';
+    if (addToCart(detailProduct.id, { color: selectedColor, variant: selectedVariant?.name || '', openDrawer: false })) window.location.href = 'checkout.html';
   });
   const enquireButton = document.querySelector('[data-enquire-whatsapp]');
   if (enquireButton) {
