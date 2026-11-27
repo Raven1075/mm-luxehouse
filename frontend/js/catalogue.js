@@ -143,9 +143,15 @@ function renderDynamicFilters(items) {
     host.className = 'catalogue-dynamic-filters';
     sort.insertAdjacentElement('beforebegin', host);
   }
-  host.innerHTML = `${fields.map(field => selectMarkup(field.key, field.label, field.values)).join('')}
-    ${prices.length ? selectMarkup('price', 'Price range', prices) : ''}
-    <button type="button" class="catalogue-clear-filters" id="clearCatalogueFilters">Clear filters</button>`;
+  const filterFieldsMarkup = `${fields.map(field => selectMarkup(field.key, field.label, field.values)).join('')}
+    ${prices.length ? selectMarkup('price', 'Price range', prices) : ''}`;
+  const activeFilterCount = Object.values(current).filter(Boolean).length;
+  const keepDesktopOpen = window.matchMedia('(min-width: 701px)').matches;
+  host.innerHTML = `<details class="catalogue-filter-panel" ${keepDesktopOpen ? 'open' : ''}>
+    <summary class="catalogue-filter-summary"><span class="catalogue-filter-summary-title">Filter products</span><span class="catalogue-filter-summary-meta">${activeFilterCount ? `${activeFilterCount} applied` : 'Refine your selection'}</span><span class="catalogue-filter-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="catalogue-filter-panel-content"><div class="catalogue-filter-grid">${filterFieldsMarkup}</div>
+    <button type="button" class="catalogue-clear-filters" id="clearCatalogueFilters">Clear filters</button></div>
+  </details>`;
   host.querySelectorAll('select[data-filter]').forEach(select => select.addEventListener('change', () => {
     selectedFilters[select.dataset.filter] = select.value;
     currentPage = 1;

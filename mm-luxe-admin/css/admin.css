@@ -609,3 +609,161 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent) 4%,var(--surface))}
  .watch-type-options{grid-template-columns:1fr;max-height:210px}
  .login-card{padding:30px 22px 24px}
 }
+
+/* =========================================================
+   M&M Luxe House — compact admin refinement (CSS only)
+   Navigation spacing, hierarchy and reliable dark-mode contrast.
+   ========================================================= */
+:root{
+  --side-bg:#101c2e;
+  --side-ink:#e8edf5;
+  --side-muted:#9ba8ba;
+}
+:root[data-theme='dark']{
+  --bg:#12161c;
+  --surface:#1c222b;
+  --surface-2:#252d38;
+  --ink:#f0f3f7;
+  --muted:#b2bdca;
+  --line:#343e4b;
+  --line-strong:#4a5665;
+  --primary:#f0e9df;
+  --on-primary:#171b21;
+  --primary-hover:#fff;
+  --accent:#d5a58f;
+  --side-bg:#0c121c;
+  --side-ink:#eef2f7;
+  --side-muted:#a4afbd;
+  --side-active:rgba(213,165,143,.13);
+  --shadow:0 1px 2px rgba(0,0,0,.28),0 12px 32px rgba(0,0,0,.18);
+  color-scheme:dark;
+}
+/* Slimmer, more deliberate navigation rail */
+.app{grid-template-columns:224px minmax(0,1fr)}
+.sidebar{
+  width:auto;
+  padding:14px 11px 12px;
+  background:var(--side-bg);
+  border-right:1px solid rgba(255,255,255,.07);
+  box-shadow:none;
+}
+.side-brand{
+  gap:10px;
+  padding:3px 7px 14px;
+  margin-bottom:8px;
+  min-height:56px;
+}
+.side-brand img{width:36px;height:36px;padding:2px;border-radius:9px}
+.side-brand strong{font-size:14px;line-height:1.25}
+.side-brand small{font-size:7px;letter-spacing:.16em;margin-top:3px}
+.nav{gap:7px;padding:0 0 8px;overflow-x:hidden}
+.nav-section{gap:2px}
+.nav-label{padding:8px 10px 4px;font-size:8px;letter-spacing:.15em;line-height:1.25}
+.nav a{
+  min-height:35px;
+  padding:7px 10px;
+  gap:9px;
+  border-radius:7px;
+  font-size:12px;
+  line-height:1.25;
+}
+.nav a .icon{width:15px;height:15px}
+.nav a[aria-current='page']::before{left:-12px;top:7px;bottom:7px;width:2px}
+.side-foot{padding:10px 5px 1px;gap:8px}
+.side-user{gap:8px}
+.side-user-avatar{width:29px;height:29px;border-radius:8px}
+.side-user-copy strong{font-size:11px}
+.side-user-copy small{font-size:9px}
+.side-foot-note{font-size:7px;letter-spacing:.13em}
+/* Reduce excess page chrome while keeping content comfortable */
+.topbar{min-height:60px;padding-block:8px}
+.content{padding-top:24px;padding-bottom:32px}
+.page-head{margin-bottom:20px}
+.card-pad{padding:18px}
+.card-head{padding:13px 17px}
+/* Explicit dark-mode text contrast, including native and Bootstrap elements */
+:root[data-theme='dark'] body,
+:root[data-theme='dark'] #app,
+:root[data-theme='dark'] .main,
+:root[data-theme='dark'] .content,
+:root[data-theme='dark'] .page-head,
+:root[data-theme='dark'] .card,
+:root[data-theme='dark'] .modal,
+:root[data-theme='dark'] .menu-pop{color:var(--ink)}
+:root[data-theme='dark'] body{color:var(--ink)}
+:root[data-theme='dark'] h1,
+:root[data-theme='dark'] h2,
+:root[data-theme='dark'] h3,
+:root[data-theme='dark'] h4,
+:root[data-theme='dark'] h5,
+:root[data-theme='dark'] h6,
+:root[data-theme='dark'] .page-head h1,
+:root[data-theme='dark'] .card h2,
+:root[data-theme='dark'] .card h3,
+:root[data-theme='dark'] .modal header h2{color:var(--ink)!important}
+:root[data-theme='dark'] p,
+:root[data-theme='dark'] label,
+:root[data-theme='dark'] small,
+:root[data-theme='dark'] dt,
+:root[data-theme='dark'] .muted,
+:root[data-theme='dark'] .field label,
+:root[data-theme='dark'] .label,
+:root[data-theme='dark'] .field .hint,
+:root[data-theme='dark'] .page-head p{color:var(--muted)}
+:root[data-theme='dark'] a:not(.btn):not(.nav a){color:#d8e4f3}
+:root[data-theme='dark'] .text-dark,
+:root[data-theme='dark'] .text-black,
+:root[data-theme='dark'] .text-body,
+:root[data-theme='dark'] .text-secondary-emphasis{color:var(--ink)!important}
+:root[data-theme='dark'] .text-muted,
+:root[data-theme='dark'] .text-secondary{color:var(--muted)!important}
+:root[data-theme='dark'] .bg-white,
+:root[data-theme='dark'] .bg-light,
+:root[data-theme='dark'] .list-group-item,
+:root[data-theme='dark'] .dropdown-menu{background:var(--surface)!important;color:var(--ink)!important;border-color:var(--line)!important}
+:root[data-theme='dark'] input,
+:root[data-theme='dark'] select,
+:root[data-theme='dark'] textarea,
+:root[data-theme='dark'] .form-control,
+:root[data-theme='dark'] .form-select{
+  background-color:var(--surface)!important;
+  color:var(--ink)!important;
+  border-color:var(--line-strong)!important;
+  caret-color:var(--ink);
+}
+:root[data-theme='dark'] input::placeholder,
+:root[data-theme='dark'] textarea::placeholder{color:#aeb8c5!important;opacity:1}
+:root[data-theme='dark'] select option{background:#1c222b;color:#f0f3f7}
+:root[data-theme='dark'] table,
+:root[data-theme='dark'] table td,
+:root[data-theme='dark'] table th{color:var(--ink)}
+:root[data-theme='dark'] th{background:var(--surface-2)}
+:root[data-theme='dark'] .table,
+:root[data-theme='dark'] .table>:not(caption)>*>*{--bs-table-color:var(--ink);--bs-table-bg:transparent;border-color:var(--line)}
+:root[data-theme='dark'] hr,
+:root[data-theme='dark'] .divider{border-color:var(--line);background:var(--line)}
+:root[data-theme='dark'] .btn:not(.primary):not(.danger){background:var(--surface);color:var(--ink);border-color:var(--line-strong)}
+:root[data-theme='dark'] .btn.ghost{background:transparent}
+:root[data-theme='dark'] .btn.primary{background:#e8dfd3;color:#171b21;border-color:#e8dfd3}
+:root[data-theme='dark'] .btn.primary:hover{background:#fff;color:#171b21}
+:root[data-theme='dark'] .chip,
+:root[data-theme='dark'] .note,
+:root[data-theme='dark'] .bulkbar,
+:root[data-theme='dark'] .pager{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+:root[data-theme='dark'] .watch-type-summary,
+:root[data-theme='dark'] .watch-type-options,
+:root[data-theme='dark'] .watch-type-option{background:var(--surface);color:var(--ink);border-color:var(--line-strong)}
+:root[data-theme='dark'] .watch-type-option:hover{background:var(--surface-2)}
+@media(max-width:1100px){.app{grid-template-columns:224px minmax(0,1fr)}}
+@media(max-width:900px){
+  .sidebar{width:min(264px,86vw);padding:14px 11px 12px}
+  .nav{gap:7px}
+  .nav-label{padding-top:8px}
+  .content{padding:21px 17px 30px}
+}
+@media(max-width:600px){
+  .sidebar{width:min(264px,86vw)}
+  .content{padding:16px 12px 26px}
+  .card-pad{padding:14px}
+  .card-head{padding:12px 14px}
+}

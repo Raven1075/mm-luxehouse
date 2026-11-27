@@ -1015,3 +1015,39 @@ button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: n
   .product-detail-info > .product-videos video { display: block; width: 100%; max-height: 420px; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 10px; background: #111; }
   .product-detail-info > .product-media-features .product-key-features { margin: 0; }
 }
+
+
+/* Compact collapsible filter drawer: leaves the existing Shop by Brand component untouched. */
+.catalogue-dynamic-filters { display: block; flex: 0 1 100%; min-width: 0; }
+.catalogue-filter-panel { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--paper) 96%, var(--soft)); overflow: hidden; }
+.catalogue-filter-summary { min-height: 42px; padding: 9px 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; color: var(--ink); }
+.catalogue-filter-summary::-webkit-details-marker { display: none; }
+.catalogue-filter-summary-title { font-size: 10px; font-weight: 600; letter-spacing: .045em; }
+.catalogue-filter-summary-meta { margin-left: auto; color: var(--muted); font-size: 9px; }
+.catalogue-filter-chevron { color: var(--muted); font-size: 16px; line-height: 1; transition: transform .18s ease; }
+.catalogue-filter-panel[open] .catalogue-filter-chevron { transform: rotate(180deg); }
+.catalogue-filter-panel-content { padding: 0 11px 11px; }
+.catalogue-filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.catalogue-filter-field { min-width: 0; }
+.catalogue-filter-field select { min-height: 34px; }
+.catalogue-clear-filters { min-height: 30px; margin-top: 9px; padding: 0 10px; }
+@media (max-width: 700px) {
+  .catalogue-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(112px, .62fr); gap: 8px; align-items: center; }
+  .catalogue-controls #catalogueSearch { grid-column: 1 / -1; width: 100%; min-height: 40px; }
+  .catalogue-dynamic-filters { grid-column: 1 / -1; width: 100%; }
+  .catalogue-controls #sortProducts { grid-column: 1 / -1; justify-self: end; width: min(100%, 180px); }
+  .catalogue-filter-summary { min-height: 39px; padding: 8px 11px; }
+  .catalogue-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .catalogue-filter-field { gap: 3px; font-size: 8px; }
+  .catalogue-filter-field select { min-height: 36px; padding: 6px 22px 6px 8px; font-size: 10px; }
+  .catalogue-clear-filters { min-height: 31px; font-size: 9px; }
+}
+
+/* Refined mobile purchase actions: smaller, quieter buttons with consistent proportions. */
+@media (max-width: 700px) {
+  .product-detail-info .detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+  .product-detail-info .detail-actions .btn { width: 100%; min-width: 0; min-height: 41px; padding: 9px 10px; gap: 6px; border-radius: 4px; font-size: 9px; letter-spacing: .025em; }
+  .product-detail-info .detail-actions .btn span { font-size: 12px; }
+  .product-detail-info .detail-actions [data-enquire-whatsapp] { grid-column: 1 / -1; min-height: 39px; }
+  .product-detail-info .detail-actions .detail-add { margin-top: 0; }
+}
