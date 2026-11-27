@@ -35,8 +35,8 @@ const schema = new mongoose.Schema({
   variationsEnabled: { type: Boolean, default: false },
   defaultVariantId: { type: mongoose.Schema.Types.ObjectId, default: null },
   brand: { type: String, default: '', trim: true, maxlength: 80, index: true },
-  productType: { type: String, default: '', trim: true, maxlength: 60, index: true },
-  watchType: { type: String, default: '', trim: true, maxlength: 60, index: true },
+  productType: { type: String, default: '', trim: true, maxlength: 120, index: true },
+  watchType: { type: String, default: '', trim: true, maxlength: 120, index: true },
   gender: { type: String, default: '', trim: true, maxlength: 40, index: true },
   attributes: { type: mongoose.Schema.Types.Mixed, default: {} },
   stockQuantity: { type: Number, default: null, min: 0 }

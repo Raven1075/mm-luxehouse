@@ -100,7 +100,7 @@ function renderBrandShop(items) {
   const names = uniqueValues(items.map(product => product.brand));
   if (!names.length) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
-  const wasOpen = !!host.querySelector('details')?.open || !!selectedBrand;
+  const wasOpen = !!host.querySelector('details')?.open;
   const recordMap = new Map(brandRecords.map(record => [normaliseText(record.name).toLocaleLowerCase(), record]));
   host.innerHTML = `<details class="home-shop-brands-details catalogue-brand-details" ${wasOpen ? 'open' : ''}>
     <summary class="home-shop-brands-heading"><span class="home-shop-brands-title"><span class="eyebrow">CURATED LABELS</span><strong>Shop by <em>brand.</em></strong></span><span class="home-shop-brands-toggle" aria-hidden="true"></span></summary>
@@ -267,7 +267,17 @@ catalogueSearch.addEventListener('input', event => { searchTerm = event.target.v
 sortProducts.addEventListener('change', () => { currentPage = 1; renderCatalogue(); });
 document.addEventListener('click', event => {
   const brandButton = event.target.closest('#catalogueBrandShop [data-brand]');
-  if (brandButton) { selectedBrand = brandButton.dataset.brand || ''; currentPage = 1; renderCatalogue(); return; }
+  if (brandButton) {
+    selectedBrand = brandButton.dataset.brand || '';
+    currentPage = 1;
+    // Collapse the existing brand panel after a specific brand is chosen so results have more room.
+    if (selectedBrand) {
+      const brandPanel = document.querySelector('#catalogueBrandShop .catalogue-brand-details');
+      if (brandPanel) brandPanel.open = false;
+    }
+    renderCatalogue();
+    return;
+  }
   if (event.target.closest('#cataloguePagination [data-page]')) {
     const button = event.target.closest('#cataloguePagination [data-page]');
     if (button.disabled) return;

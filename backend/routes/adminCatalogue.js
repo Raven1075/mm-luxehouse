@@ -87,7 +87,14 @@ function productAttributes(input, definitions) {
   for (const definition of definitions || []) {
     const raw = supplied[definition.key], value = raw == null ? '' : String(raw).trim();
     if (!value) { if (definition.required) return null; continue; }
-    if (value.length > 120 || /[<>]/.test(value) || definition.type === 'select' && !(definition.options || []).includes(value) || definition.type === 'number' && !Number.isFinite(Number(value))) return null;
+    if (value.length > 120 || /[<>]/.test(value)) return null;
+    if (definition.key === 'watch_type') {
+      const selected = [...new Set(value.split(/[,;|]/).map(item => item.trim()).filter(Boolean))];
+      if (!selected.length || selected.some(item => !(definition.options || []).includes(item))) return null;
+      result[definition.key] = selected.join(', ');
+      continue;
+    }
+    if (definition.type === 'select' && !(definition.options || []).includes(value) || definition.type === 'number' && !Number.isFinite(Number(value))) return null;
     result[definition.key] = definition.type === 'number' ? Number(value) : value;
   }
   return result;
@@ -139,8 +146,8 @@ function productData(body) {
     defaultVariantName: body.defaultVariantName === undefined || body.defaultVariantName === '' ? '' : text(body.defaultVariantName, 80),
     brand: body.brand === undefined || body.brand === '' ? '' : text(body.brand, 80),
     brandId: body.brandId || null,
-    productType: body.productType === undefined && body.watchType === undefined || (body.productType ?? body.watchType) === '' ? '' : text(body.productType ?? body.watchType, 60),
-    watchType: body.productType === undefined && body.watchType === undefined || (body.productType ?? body.watchType) === '' ? '' : text(body.productType ?? body.watchType, 60),
+    productType: body.productType === undefined && body.watchType === undefined || (body.productType ?? body.watchType) === '' ? '' : text(body.productType ?? body.watchType, 120),
+    watchType: body.productType === undefined && body.watchType === undefined || (body.productType ?? body.watchType) === '' ? '' : text(body.productType ?? body.watchType, 120),
     gender: body.gender === undefined || body.gender === '' ? '' : text(body.gender, 40),
     // Category-specific fields (including watch measurements) are validated below
     // against the selected category before being saved.
@@ -305,7 +312,7 @@ router.get('/categories', requirePermission('products:read'), async (req, res, n
     }
     const watchDefinition = [
       { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
-      { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Other'], required: false, unit: '' },
+      { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Sport', 'Dress', 'Chronograph', 'Other'], required: false, unit: '' },
       { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex'], required: false, unit: '' },
       { key: 'case_diameter', label: 'Case diameter', type: 'select', options: ['24', '26', '28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50'], required: false, unit: 'mm' },
       { key: 'band_width', label: 'Band width', type: 'select', options: ['10', '12', '14', '16', '18', '20', '22', '24', '26'], required: false, unit: 'mm' }

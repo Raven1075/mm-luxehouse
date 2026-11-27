@@ -490,3 +490,7 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
   .login-card{padding:32px 23px 25px}
 }
 @media(prefers-reduced-motion:reduce){.nav a,.btn,.icon-btn,.pipeline a{transition:none!important}}
+
+/* Multi-value watch type picker */
+.multi-select-input{min-height:112px;padding:8px 10px;border-radius:10px;background:var(--surface, #fff);}
+.multi-select-input option{padding:7px 9px;border-radius:5px;}

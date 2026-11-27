@@ -152,7 +152,7 @@ async function optimiseProductImage(file) {
       const definition = categoryRows.find(item => item._id === category.value);
       const standard = [
         ...(definition?.slug === 'watches' ? [
-          { key: 'watch_type', label: 'Watch type', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Chronograph', 'Other'], current: product.attributes?.watch_type || product.productType || '' }
+          { key: 'watch_type', label: 'Watch type', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Sport', 'Dress', 'Chronograph', 'Other'], current: product.attributes?.watch_type || product.productType || '', multiple: true }
         ] : definition?.slug === 'perfumes' ? [
           { key: 'fragrance_type', label: 'Fragrance type', options: [], type: 'text', current: product.attributes?.fragrance_type || product.productType || '' }
         ] : [{ key: 'product_type', label: 'Type', options: [], current: product.productType || '' }]),
@@ -168,12 +168,16 @@ async function optimiseProductImage(file) {
       if (definition?.slug === 'watches' && knownKeys.has('case_diameter')) shownStandard.push({ key: 'case_diameter', label: 'Case diameter (mm)', options: ['24', '26', '28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50'], current: product.attributes?.case_diameter || '' });
       if (definition?.slug === 'watches' && knownKeys.has('band_width')) shownStandard.push({ key: 'band_width', label: 'Band width (mm)', options: ['10', '12', '14', '16', '18', '20', '22', '24', '26'], current: product.attributes?.band_width || '' });
       attributeControls = [...shownStandard, ...configured].map(item => {
+        const currentValues = item.multiple ? String(item.current || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean) : [];
         const control = item.type === 'text' ? h('input', { type: 'text', value: item.current, autocomplete: 'on', maxlength: '120', placeholder: item.placeholder || `Type ${item.label.toLowerCase()}` }) : item.options.length
-          ? h('select', { value: item.current }, [h('option', { value: '' }, 'Choose…'), ...item.options.map(option => h('option', { value: option }, option))])
+          ? h('select', item.multiple ? { multiple: true, size: '5', class: 'multi-select-input', 'aria-label': `${item.label}; select one or more` } : { value: item.current }, [
+            ...(!item.multiple ? [h('option', { value: '' }, 'Choose…')] : []),
+            ...item.options.map(option => h('option', { value: option, selected: item.multiple && currentValues.some(value => value.toLowerCase() === option.toLowerCase()) }, option))
+          ])
           : h('input', { type: item.type === 'number' ? 'number' : 'text', value: item.current, min: item.type === 'number' ? '0' : undefined, step: item.type === 'number' ? 'any' : undefined, maxlength: '120' });
-        return { key: item.key, attribute: { label: item.label, required: item.required || false }, control };
+        return { key: item.key, attribute: { label: item.label, required: item.required || false, multiple: !!item.multiple }, control };
       });
-      dynamicAttributes.replaceChildren(...attributeControls.map(({ attribute, control }) => ui.field({ label: `${attribute.label}${attribute.required ? ' *' : ''}`, control })));
+      dynamicAttributes.replaceChildren(...attributeControls.map(({ attribute, control }) => ui.field({ label: `${attribute.label}${attribute.required ? ' *' : ''}`, control, hint: attribute.multiple ? 'Select one or more watch types. Selected names appear separated by commas on the storefront.' : undefined })));
     };
     category.addEventListener('change', () => { drawAttributes(); });
     const refreshCategories = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
@@ -432,9 +436,12 @@ async function optimiseProductImage(file) {
       if (!images.length) { error.textContent = 'Add at least one product image.'; error.hidden = false; return; }
       if (variationsEnabled.checked && !variants.length) { error.textContent = 'Add an option before enabling purchase options.'; error.hidden = false; return; }
       if (variants.some(item => !item.name.trim())) { error.textContent = 'Give each product option a name or remove the empty option.'; error.hidden = false; return; }
-      const attributes = Object.fromEntries(attributeControls.map(({ key, control }) => [key, control.value]));
-      if (attributeControls.some(({ attribute, control }) => attribute.required && !control.value.trim())) { error.textContent = 'Complete the required category attributes.'; error.hidden = false; return; }
-      const legacy = Object.fromEntries(attributeControls.map(({ key, control }) => [key, control.value]));
+      const readAttributeValue = control => control.multiple
+        ? [...control.selectedOptions].map(option => option.value).join(', ')
+        : control.value;
+      const attributes = Object.fromEntries(attributeControls.map(({ key, control }) => [key, readAttributeValue(control)]));
+      if (attributeControls.some(({ attribute, control }) => attribute.required && !readAttributeValue(control).trim())) { error.textContent = 'Complete the required category attributes.'; error.hidden = false; return; }
+      const legacy = Object.fromEntries(attributeControls.map(({ key, control }) => [key, readAttributeValue(control)]));
       const selectedBrand = activeBrands.find(brand => brand.name.toLowerCase() === brandPicker.value.trim().toLowerCase()) || null;
       if (brandPicker.value.trim() && !selectedBrand) { error.textContent = 'Choose a brand from the brand collection.'; error.hidden = false; brandPicker.focus(); return; }
       const body = { name: name.value, categoryId: category.value, brandId: selectedBrand?._id || null, price: price.value === '' ? NaN : Number(price.value), salePrice: salePrice.value === '' ? null : Number(salePrice.value), tag: tag.value, description: description.value, keyFeatures: keyFeatures.value.split(/\r?\n/).map(item => item.replace(/^[•▪◦*-]\s*/, '').trim()).filter(Boolean), colors: colorValues, colorImages: Object.fromEntries([...colorSelections].filter(([, item]) => item && images.includes(item)).map(([color, item]) => [color, images.indexOf(item)])), variants: variants.map(item => ({ ...(item.id ? { _id: item.id } : {}), name: item.name.trim(), price: item.price === '' ? null : Number(item.price), salePrice: item.salePrice === '' ? null : Number(item.salePrice) })), variationsEnabled: variationsEnabled.checked, defaultVariantId: defaultVariantId || null, defaultVariantName: defaultVariantName || '', brand: selectedBrand?.name || brandPicker.value.trim(), productType: legacy.watch_type || legacy.fragrance_type || legacy.product_type || '', gender: legacy.audience || '', attributes: { ...attributes, ...legacy }, available: available.checked, isNew: isNewFlag.checked };
