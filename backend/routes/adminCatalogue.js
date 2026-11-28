@@ -418,6 +418,80 @@ router.patch('/categories/:id', requirePermission('products:manage'), async (req
   } catch (error) { next(error); }
 });
 
+function csvCell(value) {
+  let textValue;
+  if (value == null) textValue = '';
+  else if (Array.isArray(value) || typeof value === 'object') textValue = JSON.stringify(value);
+  else textValue = String(value);
+  // Prevent spreadsheet formula injection while preserving ordinary text.
+  if (/^[\s]*[=+@\-]/.test(textValue)) textValue = `'${textValue}`;
+  return `"${textValue.replace(/"/g, '""')}"`;
+}
+
+router.get('/products/export.csv', requirePermission('products:read'), async (req, res, next) => {
+  try {
+    const filter = scope(req);
+    if (req.query.status === 'archived') filter.archived = true;
+    else if (req.query.status !== 'all') filter.archived = { $ne: true };
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q) {
+      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { name: new RegExp(safe, 'i') },
+        { description: new RegExp(safe, 'i') },
+        { sku: new RegExp(safe, 'i') }
+      ];
+    }
+    if (req.query.categoryId) filter.categoryId = req.query.categoryId;
+    if (req.query.available !== undefined) filter.available = req.query.available === 'true';
+    if (req.query.stock === 'out') filter.stockQuantity = 0;
+    if (req.query.stock === 'low') filter.stockQuantity = { $gt: 0, $lte: 5 };
+    if (req.query.stock === 'tracked') filter.stockQuantity = { $ne: null };
+
+    const products = await Product.find(filter)
+      .populate('categoryId', 'name parentId')
+      .populate('brandId', 'name')
+      .sort({ legacyId: 1, _id: 1 })
+      .lean();
+    const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
+    const categoryPathById = new Map(categoryRows.map(category => [String(category._id), category.fullName]));
+    const headers = [
+      'SKU', 'Legacy product number', 'Product name', 'Category', 'Brand', 'Audience',
+      'Product type', 'Regular price', 'Sale price', 'Selling price', 'Stock quantity',
+      'Available', 'Archived', 'New arrival', 'Tag', 'Labels', 'Custom labels',
+      'Description', 'Key features', 'Colours', 'Variants', 'Images', 'Videos',
+      'Main image', 'Product attributes', 'Created at', 'Updated at'
+    ];
+    const rows = products.map(product => {
+      const regularPrice = Number(product.price || 0);
+      const salePrice = product.salePrice != null && Number(product.salePrice) <= regularPrice ? Number(product.salePrice) : regularPrice;
+      const categoryId = product.categoryId?._id || product.categoryId;
+      const category = categoryPathById.get(String(categoryId)) || product.categoryId?.name || product.category || '';
+      const variants = (product.variants || product.models || []).map(variant => typeof variant === 'string' ? { name: variant } : {
+        name: variant.name,
+        regularPrice: variant.price ?? regularPrice,
+        salePrice: variant.salePrice ?? variant.price ?? salePrice
+      });
+      const attributes = product.attributes instanceof Map ? Object.fromEntries(product.attributes) : (product.attributes || {});
+      return [
+        product.sku, product.legacyId, product.name, category, product.brandId?.name || product.brand,
+        attributes.audience || product.gender, product.productType || product.watchType,
+        regularPrice, product.salePrice, salePrice, product.stockQuantity,
+        product.available !== false, !!product.archived, !!product.isNew, product.tag,
+        product.labels || [], product.customLabels || [], product.description,
+        product.keyFeatures || [], product.colors || [], variants,
+        product.images || (product.image ? [product.image] : []), product.videos || [], product.image,
+        attributes, product.createdAt, product.updatedAt
+      ];
+    });
+    const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const date = new Date().toISOString().slice(0, 10);
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="mm-luxe-products-${date}.csv"`);
+    res.send(`\uFEFF${csv}\r\n`);
+  } catch (error) { next(error); }
+});
+
 router.get('/products', requirePermission('products:read'), async (req, res, next) => {
   try {
     const filter = scope(req);

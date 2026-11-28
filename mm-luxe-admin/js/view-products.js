@@ -43,6 +43,12 @@ async function optimiseProductImage(file) {
     const filtered = q.q || q.categoryId || q.status || q.available || q.stock;
     const importFile = h('input', { type: 'file', accept: '.csv,text/csv', hidden: true, 'aria-label': 'Choose product import CSV' });
     const template = h('button', { class: 'btn', type: 'button', onclick: async () => { try { const result = await MM.download('/api/admin/catalogue/products/import-template.csv'); ui.toast(`Downloaded ${result.filename}.`); } catch (error) { ui.toast(error.message, 'bad'); } } }, MM.icon('download'), 'Import template');
+    const exportButton = h('button', { class: 'btn', type: 'button', onclick: async () => {
+      try {
+        const result = await MM.download('/api/admin/catalogue/products/export.csv', { q: q.q, categoryId: q.categoryId, status: q.status, available: q.available, stock: q.stock });
+        ui.toast(`Exported products to ${result.filename}.`);
+      } catch (error) { ui.toast(error.message, 'bad'); }
+    } }, MM.icon('download'), 'Export products');
     const importButton = h('button', { class: 'btn', type: 'button', onclick: () => importFile.click() }, 'Import products');
     importFile.addEventListener('change', async () => {
       const file = importFile.files[0]; importFile.value = '';
@@ -105,7 +111,7 @@ async function optimiseProductImage(file) {
 
     host.append(
       h('div', { class: 'page-head' }, h('div', null, h('p', { class: 'eyebrow' }, 'Catalogue'), h('h1', null, 'Products'), h('p', null, `${data.pagination.total} product${data.pagination.total === 1 ? '' : 's'}${q.status === 'archived' ? ' archived' : ''}`)),
-        canManage ? h('div', { class: 'actions' }, template, importButton, importFile, h('button', { class: 'btn', type: 'button', onclick: addCategory }, MM.icon('plus'), 'Add category'), h('a', { class: 'btn primary', href: '#/products/new' }, MM.icon('plus'), 'New product')) : null),
+        h('div', { class: 'actions' }, exportButton, canManage ? [template, importButton, importFile, h('button', { class: 'btn', type: 'button', onclick: addCategory }, MM.icon('plus'), 'Add category'), h('a', { class: 'btn primary', href: '#/products/new' }, MM.icon('plus'), 'New product')] : null)),
       h('div', { class: 'toolbar' }, h('div', { class: 'search' }, MM.icon('search'), search),
         select('categoryId', [['', 'All categories'], ...cats.categories.map(category => [category._id, category.fullName || category.name])], 'Category'),
         select('status', [['', 'Active'], ['archived', 'Archived'], ['all', 'All products']], 'Archive status'),
