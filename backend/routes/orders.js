@@ -10,6 +10,7 @@ const { loadStorefrontCatalogue } = require('../services/catalogue');
 const { findOrCreateCustomer, recordCustomerOrder } = require('../services/customers');
 const { reserveInventory, releaseInventory } = require('../services/inventory');
 const { invalidateStorefrontCatalogue } = require('../services/cache');
+const { sendOrderNotifications } = require('../services/orderNotifications');
 
 const router = express.Router();
 
@@ -57,6 +58,8 @@ router.post('/', limiter, async (req, res, next) => {
           orderCreated = true;
           await invalidateStorefrontCatalogue();
           await recordCustomerOrder(customer._id, order.total);
+          // Email failures must never roll back or hide a successfully-created order.
+          sendOrderNotifications(order.toObject()).catch(error => console.error('[order-email] notification processing failed:', error.message));
           const { _id, __v, ...plain } = order.toObject();
           return res.status(201).json({
             order: plain,
