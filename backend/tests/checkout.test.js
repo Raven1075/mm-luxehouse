@@ -14,6 +14,7 @@ test('slugs are unique and every record is active with no unverified coordinates
   assert.ok(records.every(r => r.active && r.latitude === null && r.longitude === null && !r.coordinatesVerified));
 });
 
+
 test('zone fees follow the approved list', () => {
   const expect = { 'Nairobi CBD': 0, 'KICC': 0, 'Muthurwa': 0, 'Gikomba': 200, 'Ngara': 250, 'Kilimani': 300, 'Ruaraka environs': 300, 'Kasarani': 300, 'Makongeni, Nairobi': 300,
     'Lavington': 400, 'Kahawa Wendani': 400, 'Ngando': 400, 'Kiambu Road (nearer sections)': 400, 'Karen': 500, 'Ruaka': 500, 'Waithaka': 500, 'Mwiki, Kasarani': 500, 'Thika Town': 500,
@@ -126,8 +127,8 @@ test('bad input is rejected', () => {
 });
 
 const verified = (name, lat, lng, extra = {}) => ({ ...by(name), latitude: lat, longitude: lng, coordinatesVerified: true, ...extra });
-test('GPS matching is off until enabled and uses verified coordinates only', () => {
-  assert.strictEqual(matchFromList(-1.29, 36.79, 20, [], settings).status, 'unavailable');
+test('coordinate fallback remains off when GPS matching is disabled and uses verified coordinates only', () => {
+  assert.strictEqual(matchFromList(-1.29, 36.79, 20, [], { ...settings, gpsMatchingEnabled: false }).status, 'unavailable');
   const on = { ...settings, gpsMatchingEnabled: true };
   assert.strictEqual(matchFromList(-1.29, 36.79, 20, records, on).status, 'outside_coverage');            // nothing verified
   const refs = [verified('Kilimani', -1.2900, 36.7850), verified('Lavington', -1.2830, 36.7700)];

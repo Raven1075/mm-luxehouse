@@ -1,0 +1,628 @@
+const express = require('express');
+const { generateProductSku } = require('../services/productSku');
+const mongoose = require('mongoose');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { parse } = require('node:querystring');
+const Category = require('../models/Category');
+const Brand = require('../models/Brand');
+const Product = require('../models/Product');
+const { requirePermission, dataScope } = require('../middleware/adminAuth');
+const { normaliseKeyFeatures, publicProduct } = require('../services/catalogue');
+const { slugify } = require('../services/catalogueMigration');
+const { audit } = require('../services/audit');
+const { invalidateStorefrontCatalogue } = require('../services/cache');
+
+const router = express.Router();
+
+// Keep public catalogue cache coherent after product/category changes.
+router.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  res.on('finish', () => { if (res.statusCode >= 200 && res.statusCode < 300) void invalidateStorefrontCatalogue(); });
+  next();
+});
+
+function scope(req) {
+  return dataScope(req);
+}
+
+function categoryScope(req) {
+  if (req.adminUser.role === 'super_admin' && !req.shopId) return {};
+  const shopId = req.shopId || null;
+  return shopId ? { $or: [{ shopId }, { shopId: null }] } : { shopId: null };
+}
+
+function enrichCategories(categories) {
+  const byId = new Map(categories.map(category => [String(category._id), category]));
+  const pathFor = (category, visited = new Set()) => {
+    const id = String(category._id);
+    if (visited.has(id)) return [category.name];
+    visited.add(id);
+    const parent = category.parentId && byId.get(String(category.parentId));
+    return parent ? [...pathFor(parent, visited), category.name] : [category.name];
+  };
+  return categories.map(category => {
+    const path = pathFor(category);
+    return { ...category, parentId: category.parentId ? String(category.parentId) : null, depth: path.length - 1, fullName: path.join(' › ') };
+  });
+}
+
+function categorySlug(name, parent) {
+  const localSlug = slugify(name);
+  return parent ? `${parent.slug}-${localSlug}` : localSlug;
+}
+
+function text(value, max) {
+  if (typeof value !== 'string') return null;
+  const result = value.trim().replace(/\s+/g, ' ');
+  return result && result.length <= max && !/["<>]/.test(result) ? result : null;
+}
+
+function descriptionText(value, max) {
+  if (typeof value !== 'string') return null;
+  const result = value.replace(/\r\n?/g, '\n').split('\n').map(line => line.replace(/[\t ]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return result.length <= max && !/[<>]/.test(result) ? result : null;
+}
+
+function values(value, max) {
+  if (!Array.isArray(value) || !value.length || value.length > 20) return null;
+  const result = [...new Set(value.map(item => text(item, max)))];
+  return result.every(Boolean) ? result : null;
+}
+
+function categoryAttributes(input) {
+  if (!Array.isArray(input) || input.length > 30) return null;
+  const keys = new Set(), result = [];
+  for (const item of input) {
+    const key = typeof item?.key === 'string' ? item.key.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '') : '';
+    const label = text(item?.label, 80), type = ['select', 'text', 'number'].includes(item?.type) ? item.type : 'select';
+    const options = item?.options === undefined ? [] : (Array.isArray(item.options) && item.options.length ? values(item.options, 80) : []);
+    if (!key || key.length > 60 || keys.has(key) || !label || options === null || item?.options !== undefined && !Array.isArray(item.options) || type === 'select' && !options.length) return null;
+    keys.add(key); result.push({ key, label, type, options, required: !!item.required, unit: text(item.unit || '', 20) || '' });
+  }
+  return result;
+}
+function productAttributes(input, definitions) {
+  const supplied = input && typeof input === 'object' && !Array.isArray(input) ? input : {}, result = {};
+  for (const definition of definitions || []) {
+    const raw = supplied[definition.key], value = raw == null ? '' : String(raw).trim();
+    if (!value) { if (definition.required) return null; continue; }
+    if (value.length > 120 || /[<>]/.test(value)) return null;
+    if (definition.key === 'watch_type') {
+      const selected = [...new Set(value.split(/[,;|]/).map(item => item.trim()).filter(Boolean))];
+      if (!selected.length || selected.some(item => !(definition.options || []).includes(item))) return null;
+      result[definition.key] = selected.join(', ');
+      continue;
+    }
+    if (definition.type === 'select' && !(definition.options || []).includes(value) || definition.type === 'number' && !Number.isFinite(Number(value))) return null;
+    result[definition.key] = definition.type === 'number' ? Number(value) : value;
+  }
+  return result;
+}
+
+function productData(body) {
+  const imageValues = Array.isArray(body.images) ? body.images : (body.image ? [body.image] : []);
+  const images = [...new Set(imageValues.map(image => text(image, 1000)).filter(Boolean))];
+  const variants = Array.isArray(body.variants) ? body.variants.map(variant => {
+    const name = text(variant && variant.name, 80);
+    const price = variant && variant.price !== undefined && variant.price !== null && variant.price !== '' ? Number(variant.price) : null;
+    const salePrice = variant && variant.salePrice !== undefined && variant.salePrice !== null && variant.salePrice !== '' ? Number(variant.salePrice) : null;
+    const id = variant && mongoose.isObjectIdOrHexString(variant._id || variant.id) ? String(variant._id || variant.id) : null;
+    return { ...(id ? { _id: id } : {}), name, price, salePrice };
+  }) : Array.isArray(body.models) && body.models.length ? body.models.map(name => ({ name: text(name, 80), price: null, salePrice: null })) : [];
+  const colors = Array.isArray(body.colors) && body.colors.length ? values(body.colors, 40) : [];
+  const suppliedColorImages = body.colorImages && typeof body.colorImages === 'object' && !Array.isArray(body.colorImages) ? body.colorImages : {};
+  const colorImages = {};
+  for (const [color, image] of Object.entries(suppliedColorImages)) {
+    if (!colors?.includes(color)) continue;
+    const safeImage = text(image, 1000);
+    if (safeImage) colorImages[color] = safeImage;
+  }
+  const suppliedCustomLabels = Array.isArray(body.customLabels) ? body.customLabels : [];
+  const cleanedCustomLabels = suppliedCustomLabels.map(value => text(value, 40));
+  if (suppliedCustomLabels.length > 8 || cleanedCustomLabels.some(value => !value)) return null;
+  const selectedLabels = Array.isArray(body.labels) ? [...new Set(body.labels.map(value => String(value).trim().toLowerCase()).filter(value => ['best_selling', 'new', 'limited', 'hot_deals'].includes(value)))].slice(0, 4) : [];
+  const labelText = { best_selling: 'Best Sellers', new: 'New', limited: 'Limited', hot_deals: 'Hot Deals' };
+  const selectedLabelNames = new Set(selectedLabels.map(label => labelText[label].toLowerCase()));
+  const data = {
+    name: text(body.name, 160),
+    // `price` is the persisted regular/reference price. Accept regularPrice as
+    // the clearer API name too, while retaining existing admin integrations.
+    price: Number(body.regularPrice ?? body.price),
+    salePrice: body.salePrice === undefined || body.salePrice === null || body.salePrice === '' ? null : Number(body.salePrice),
+    tag: body.tag === undefined || body.tag === '' ? '' : text(body.tag, 80),
+    labels: selectedLabels,
+    customLabels: [...new Map(cleanedCustomLabels.filter(value => !selectedLabelNames.has(value.toLowerCase())).map(value => [value.toLowerCase(), value])).values()],
+    image: images[0] || '',
+    images,
+    videos: Array.isArray(body.videos) ? [...new Set(body.videos.map(video => text(video, 1000)).filter(Boolean))] : [],
+    description: body.description === undefined || body.description === '' ? '' : descriptionText(body.description, 2000),
+    keyFeatures: normaliseKeyFeatures(body.keyFeatures),
+    colors,
+    colorImages,
+    variants,
+    variationsEnabled: body.variationsEnabled === undefined ? false : !!body.variationsEnabled,
+    defaultVariantId: body.defaultVariantId && mongoose.isObjectIdOrHexString(body.defaultVariantId) ? String(body.defaultVariantId) : null,
+    defaultVariantName: body.defaultVariantName === undefined || body.defaultVariantName === '' ? '' : text(body.defaultVariantName, 80),
+    brand: body.brand === undefined || body.brand === '' ? '' : text(body.brand, 80),
+    brandId: body.brandId || null,
+    productType: body.productType === undefined && body.watchType === undefined || (body.productType ?? body.watchType) === '' ? '' : text(body.productType ?? body.watchType, 120),
+    watchType: body.productType === undefined && body.watchType === undefined || (body.productType ?? body.watchType) === '' ? '' : text(body.productType ?? body.watchType, 120),
+    gender: body.gender === undefined || body.gender === '' ? '' : text(body.gender, 40),
+    // Category-specific fields (including watch measurements) are validated below
+    // against the selected category before being saved.
+    attributes: body.attributes
+  };
+  const validImage = image => /^https:\/\//i.test(image) || /^\/uploads\/products\/[a-f0-9-]+\.(?:jpg|png|webp)$/i.test(image);
+  const validVideo = video => /^https:\/\//i.test(video) || /^\/uploads\/products\/[a-f0-9-]+\.(?:mp4|webm)$/i.test(video);
+  const variantsValid = variants.length <= 20 && variants.every(variant => variant.name &&
+    (variant.price === null || (Number.isFinite(variant.price) && variant.price >= 0)) &&
+    (variant.salePrice === null || (Number.isFinite(variant.salePrice) && variant.salePrice >= 0 && variant.salePrice <= (variant.price ?? data.price)))) &&
+    new Set(variants.map(variant => variant.name.toLowerCase())).size === variants.length;
+  if (!data.name || !Number.isFinite(data.price) || data.price < 0 || data.salePrice !== null && (!Number.isFinite(data.salePrice) || data.salePrice < 0 || data.salePrice > data.price) || data.tag === null || images.length < 1 || images.length > 15 || images.some(image => !validImage(image)) || data.videos.length > 3 || data.videos.some(video => !validVideo(video)) || data.description === null || colors === null || !variantsValid || (data.variationsEnabled && !variants.length) || (data.defaultVariantId && !variants.some(variant => String(variant._id || '') === data.defaultVariantId)) || (data.defaultVariantName && !variants.some(variant => variant.name === data.defaultVariantName)) || data.brand === null || data.watchType === null || data.gender === null || Object.values(colorImages).some(image => !validImage(image) || !images.includes(image))) return null;
+  ['available', 'isNew'].forEach(key => { if (body[key] !== undefined) data[key] = !!body[key]; });
+  if (body.stockQuantity !== undefined) {
+    const stockQuantity = body.stockQuantity === null || body.stockQuantity === '' ? null : Number(body.stockQuantity);
+    if (stockQuantity !== null && (!Number.isInteger(stockQuantity) || stockQuantity < 0)) return null;
+    data.stockQuantity = stockQuantity;
+  }
+  return data;
+}
+
+router.post('/products/images', requirePermission('products:manage'), express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '5mb' }), async (req, res, next) => {
+  try {
+    const bytes = req.body;
+    if (!Buffer.isBuffer(bytes) || !bytes.length) return res.status(400).json({ message: 'Choose a JPEG, PNG or WebP image.' });
+    let extension;
+    if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) extension = 'jpg';
+    else if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) extension = 'png';
+    else if (bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') extension = 'webp';
+    else return res.status(400).json({ message: 'The file contents do not match a supported image.' });
+    const createId = crypto.randomUUID || (() => crypto.randomBytes(16).toString('hex'));
+    const filename = `${createId()}.${extension}`;
+    const directory = path.resolve(__dirname, '../../frontend/uploads/products');
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(path.join(directory, filename), bytes, { flag: 'wx' });
+    res.status(201).json({ image: `/uploads/products/${filename}` });
+  } catch (error) {
+    if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error.code)) return res.status(500).json({ message: 'The server could not save this image. Check that the product uploads folder is writable and has disk space.' });
+    next(error);
+  }
+});
+
+router.post('/products/videos', requirePermission('products:manage'), express.raw({ type: ['video/mp4', 'video/webm'], limit: '30mb' }), async (req, res, next) => {
+  try {
+    const bytes = req.body;
+    if (!Buffer.isBuffer(bytes) || !bytes.length) return res.status(400).json({ message: 'Choose an MP4 or WebM video.' });
+    const extension = req.headers['content-type'] === 'video/webm' ? 'webm' : 'mp4';
+    if (extension === 'webm' ? !bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) : !bytes.subarray(4, 8).equals(Buffer.from('ftyp'))) return res.status(400).json({ message: 'The file contents do not match a supported video.' });
+    const filename = `${(crypto.randomUUID || (() => crypto.randomBytes(16).toString('hex')))()}.${extension}`;
+    const directory = path.resolve(__dirname, '../../frontend/uploads/products');
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(path.join(directory, filename), bytes, { flag: 'wx' });
+    res.status(201).json({ video: `/uploads/products/${filename}` });
+  } catch (error) { next(error); }
+});
+
+router.get('/products/import-template.csv', requirePermission('products:manage'), (req, res) => {
+  const common = ['name', 'category', 'price', 'salePrice', 'image', 'description', 'keyFeatures', 'colors', 'variants', 'stockQuantity'];
+  const watch = ['brand', 'audience', 'colour', 'watch_type', 'case_diameter', 'band_width'];
+  const perfume = ['brand', 'audience', 'fragrance_type', 'concentration', 'fragrance_volume', 'scent_family'];
+  const headers = [...common, ...new Set([...watch, ...perfume])];
+  // Include one example for each built-in category. The watch example uses
+  // Automatic so the latest watch-type option is represented in the template.
+  const examples = [
+    {
+      name: 'Example automatic watch', category: 'Watches', price: '4500', image: 'https://example.com/replace-with-watch-image.jpg',
+      description: 'Replace this example with your product description.', keyFeatures: 'Automatic movement|Stainless steel case',
+      colors: 'Black|Silver', variants: 'Standard', stockQuantity: '10', brand: 'Example brand', audience: 'Unisex',
+      colour: 'Black', watch_type: 'Automatic', case_diameter: '40', band_width: '20'
+    },
+    {
+      name: 'Example perfume', category: 'Perfumes', price: '3500', image: 'https://example.com/replace-with-perfume-image.jpg',
+      description: 'Replace this example with your product description.', keyFeatures: 'Long lasting|Woody notes',
+      colors: '', variants: '100ml', stockQuantity: '10', brand: 'Example fragrance', audience: 'Unisex',
+      fragrance_type: 'Eau de parfum', concentration: '15–20%', fragrance_volume: '100', scent_family: 'Woody'
+    }
+  ];
+  const csvRows = [headers, ...examples.map(example => headers.map(header => example[header] || ''))];
+  const csv = csvRows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', 'attachment; filename="mm-luxe-product-import-template.csv"');
+  res.send(`\uFEFF${csv}\r\n`);
+});
+
+router.post('/products/import', requirePermission('products:manage'), express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }), async (req, res, next) => {
+  try {
+    const input = String(req.body?.csv || req.body || '').replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < input.length; i++) {
+      const char = input[i];
+      if (quoted && char === '"' && input[i + 1] === '"') { cell += '"'; i++; }
+      else if (char === '"') quoted = !quoted;
+      else if (char === ',' && !quoted) { row.push(cell); cell = ''; }
+      else if ((char === '\n' || char === '\r') && !quoted) {
+        if (char === '\r' && input[i + 1] === '\n') i++;
+        row.push(cell); cell = '';
+        if (row.some(value => value.trim())) rows.push(row);
+        row = [];
+      } else cell += char;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    if (!rows.length) return res.status(400).json({ message: 'The import file is empty.' });
+    const headers = rows.shift().map(value => value.trim());
+    if (headers.some(header => !header) || new Set(headers).size !== headers.length) return res.status(400).json({ message: 'The import file has blank or duplicate column headings.' });
+    const index = Object.fromEntries(headers.map((header, i) => [header, i]));
+    if (!['name', 'category', 'price', 'image'].every(key => index[key] !== undefined)) return res.status(400).json({ message: 'Use the provided template with name, category, price and image columns.' });
+    if (rows.length > 200) return res.status(400).json({ message: 'Import up to 200 products at a time.' });
+    const categories = await Category.find(categoryScope(req)).lean();
+    const byName = new Map(categories.map(category => [category.name.toLowerCase(), category]));
+    const errors = [], valid = [];
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      const values = rows[rowIndex], get = key => values[index[key]] || '';
+      try {
+        const categoryName = get('category').trim().toLowerCase();
+        const category = byName.get(categoryName);
+        if (!category || !category.active) throw new Error('Category is missing, unknown, or hidden.');
+        const parsedVariants = get('variants').split('|').map(name => name.trim()).filter(Boolean).map(name => ({ name }));
+        const attributes = get('attributesJson') ? JSON.parse(get('attributesJson')) : Object.fromEntries((category.attributes || []).filter(attribute => get(attribute.key) !== '').map(attribute => [attribute.key, get(attribute.key)]));
+        const product = productData({ name: get('name'), price: get('price'), salePrice: get('salePrice'), image: get('image'), images: [get('image')], description: get('description'), keyFeatures: get('keyFeatures').split('|'), brand: get('brand'), productType: get('productType'), gender: get('gender'), colors: get('colors').split('|').filter(Boolean), variants: parsedVariants.length ? parsedVariants : [{ name: 'Standard' }], stockQuantity: get('stockQuantity'), attributes, available: true });
+        if (!product) throw new Error('Product values or image URL are invalid.');
+        product.attributes = productAttributes(product.attributes, category.attributes);
+        if (product.attributes === null) throw new Error('Category attributes are incomplete or invalid.');
+        valid.push({ product, category });
+      } catch (error) { errors.push({ row: rowIndex + 2, message: error.message || 'Invalid row.' }); }
+    }
+    if (errors.length) return res.status(400).json({ message: 'No products were imported. Fix the listed rows and upload the file again.', errors });
+    let last = await Product.findOne(scope(req)).sort({ legacyId: -1 }).select('legacyId').lean();
+    const created = [];
+    for (const item of valid) {
+      const sku = await generateProductSku(req.shop?._id || null, item.category.name);
+      const product = await Product.create({ ...scope(req), ...item.product, sku, categoryId: item.category._id, slug: slugify(item.product.name), legacyId: last ? last.legacyId + 1 : 1 });
+      last = product;
+      await audit(req, 'product.created', 'Product', product._id, { name: product.name, source: 'spreadsheet_import' });
+      created.push(product._id);
+    }
+    res.status(201).json({ imported: created.length });
+  } catch (error) { next(error); }
+});
+
+router.delete('/products/:id', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const product = await Product.findOne({ _id: req.params.id, ...scope(req) });
+    if (!product) return res.status(404).json({ message: 'Product not found.' });
+    const Order = require('../models/Order');
+    const hasOrderHistory = await Order.exists({ 'items.productId': product.legacyId, ...scope(req) });
+    if (hasOrderHistory) return res.status(409).json({ message: 'This product has order history. Archive it instead to preserve past order records.' });
+    await product.deleteOne();
+    await audit(req, 'product.deleted', 'Product', product._id, { name: product.name });
+    res.status(204).end();
+  } catch (error) { next(error); }
+});
+
+router.get('/categories', requirePermission('products:read'), async (req, res, next) => {
+  try {
+    const categoryTenant = { shopId: req.shopId || null };
+    const starterCategories = ['Watches', 'Perfumes'];
+    await Category.bulkWrite(starterCategories.map((name, index) => ({
+      updateOne: { filter: { ...categoryTenant, slug: slugify(name) }, update: { $setOnInsert: { ...categoryTenant, parentId: null, name, slug: slugify(name), active: true, sortOrder: index } }, upsert: true }
+    })), { ordered: false });
+    for (const stale of await Category.find({ ...categoryScope(req), slug: { $nin: ['watches', 'perfumes'] } }).select('_id').lean()) {
+      if (!(await Product.exists({ ...categoryScope(req), categoryId: stale._id }))) await Category.deleteOne({ _id: stale._id, ...categoryScope(req) });
+    }
+    const watchDefinition = [
+      { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
+      { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Sport', 'Dress', 'Chronograph', 'Other'], required: false, unit: '' },
+      { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex'], required: false, unit: '' },
+      { key: 'case_diameter', label: 'Case diameter', type: 'select', options: ['24', '26', '28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50'], required: false, unit: 'mm' },
+      { key: 'band_width', label: 'Band width', type: 'select', options: ['10', '12', '14', '16', '18', '20', '22', '24', '26'], required: false, unit: 'mm' }
+    ];
+    const perfumeDefinition = [
+      { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
+      { key: 'fragrance_type', label: 'Fragrance type', type: 'text', options: [], required: false, unit: '' },
+      { key: 'concentration', label: 'Fragrance concentration', type: 'select', options: ['Extrait', '20–30%', '15–20%', '5–15%', '1–5%', 'Other'], required: false, unit: '' },
+      { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex'], required: true, unit: '' },
+      { key: 'fragrance_volume', label: 'Fragrance volume', type: 'text', options: [], required: true, unit: 'ml' },
+      { key: 'scent_family', label: 'Scent family', type: 'text', options: [], required: false, unit: '' }
+    ];
+    for (const [slug, attributes] of [['watches', watchDefinition], ['perfumes', perfumeDefinition]]) {
+      await Category.updateOne({ ...categoryTenant, slug }, { $set: { name: slug === 'watches' ? 'Watches' : 'Perfumes', parentId: null, active: true, attributes } });
+    }
+    let categories = await Category.find(categoryScope(req)).sort({ sortOrder: 1, name: 1 }).lean();
+    for (const category of categories.filter(item => !['watches', 'perfumes'].includes(item.slug))) {
+      if (!(await Product.exists({ ...categoryScope(req), categoryId: category._id }))) await Category.deleteOne({ _id: category._id, ...categoryScope(req) });
+    }
+    categories = await Category.find(categoryScope(req)).sort({ sortOrder: 1, name: 1 }).lean();
+    const enrichedCategories = enrichCategories(categories).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    const enriched = await Promise.all(categories.map(async category => {
+      const [productCount, archivedCount] = await Promise.all([
+        Product.countDocuments({ ...categoryScope(req), categoryId: category._id, archived: { $ne: true } }),
+        Product.countDocuments({ ...categoryScope(req), categoryId: category._id, archived: true })
+      ]);
+      return { ...enrichedCategories.find(row => String(row._id) === String(category._id)), productCount, archivedCount,
+        childCount: categories.filter(child => String(child.parentId || '') === String(category._id)).length };
+    }));
+    res.json({ categories: enriched });
+  } catch (error) { next(error); }
+});
+
+router.post('/categories', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const name = text(req.body && req.body.name, 80);
+    if (!name) return res.status(400).json({ message: 'Provide a valid category name.' });
+    const parentId = req.body.parentId || null;
+    let parent = null;
+    if (parentId) {
+      if (!mongoose.isValidObjectId(parentId)) return res.status(400).json({ message: 'Choose a valid parent category.' });
+      parent = await Category.findOne({ _id: parentId, ...categoryScope(req) }).lean();
+      if (!parent) return res.status(400).json({ message: 'Choose a parent category available to this shop.' });
+      if (!parent.active) return res.status(400).json({ message: 'Make the parent category visible before adding a subcategory.' });
+    }
+    const slug = categorySlug(name, parent);
+    if (!slug) return res.status(400).json({ message: 'Use letters or numbers in the category name.' });
+    if (await Category.exists({ ...scope(req), slug })) return res.status(409).json({ message: 'A category with that name already exists.' });
+    const category = await Category.create({ ...scope(req), parentId: parent?._id || null, name, slug, sortOrder: Number(req.body.sortOrder) || 0 });
+    await audit(req, 'category.created', 'Category', category._id, { name: category.name });
+    const savedCategories = await Category.find(categoryScope(req)).lean();
+    res.status(201).json({ category: enrichCategories(savedCategories).find(row => String(row._id) === String(category._id)) });
+  } catch (error) { next(error); }
+});
+
+router.put('/categories/order', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    if (ids.length > 100) return res.status(400).json({ message: 'Too many categories to reorder.' });
+    const categories = await Category.find({ _id: { $in: ids }, ...categoryScope(req) }).select('_id').lean();
+    if (categories.length !== ids.length) return res.status(400).json({ message: 'One or more categories are invalid.' });
+    await Promise.all(ids.map((id, sortOrder) => Category.updateOne({ _id: id, ...categoryScope(req) }, { $set: { sortOrder } })));
+    res.json({ reordered: ids.length });
+  } catch (error) { next(error); }
+});
+
+router.delete('/categories/:id', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const category = await Category.findOne({ _id: req.params.id, ...categoryScope(req) });
+    if (!category) return res.status(404).json({ message: 'Category not found.' });
+    if (await Product.exists({ categoryId: category._id, ...scope(req) })) return res.status(409).json({ message: 'Move or delete this category’s products before deleting it.' });
+    if (await Category.exists({ parentId: category._id, ...categoryScope(req) })) return res.status(409).json({ message: 'Move or delete this category’s subcategories before deleting it.' });
+    await category.deleteOne();
+    await audit(req, 'category.deleted', 'Category', category._id, { name: category.name });
+    res.status(204).end();
+  } catch (error) { next(error); }
+});
+
+router.patch('/categories/:id', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const category = await Category.findOne({ _id: req.params.id, ...categoryScope(req) });
+    if (!category) return res.status(404).json({ message: 'Category not found.' });
+    if (req.body.name !== undefined) {
+      const name = text(req.body.name, 80);
+      if (!name) return res.status(400).json({ message: 'Provide a valid category name.' });
+      const parent = category.parentId ? await Category.findOne({ _id: category.parentId, ...categoryScope(req) }).lean() : null;
+      const slug = categorySlug(name, parent);
+      if (await Category.exists({ ...scope(req), slug, _id: { $ne: category._id } })) return res.status(409).json({ message: 'A category with that name already exists here.' });
+      category.name = name; category.slug = slug;
+    }
+    if (req.body.active !== undefined) category.active = !!req.body.active;
+    if (req.body.attributes !== undefined) {
+      const attributes = categoryAttributes(req.body.attributes);
+      if (attributes === null) return res.status(400).json({ message: 'Check the attribute names, types, and options. Select attributes need at least one option.' });
+      category.attributes = attributes;
+    }
+    if (req.body.sortOrder !== undefined && Number.isFinite(Number(req.body.sortOrder))) category.sortOrder = Number(req.body.sortOrder);
+    await category.save();
+    await audit(req, 'category.updated', 'Category', category._id, { name: category.name });
+    res.json({ category });
+  } catch (error) { next(error); }
+});
+
+function csvCell(value) {
+  let textValue;
+  if (value == null) textValue = '';
+  else if (Array.isArray(value) || typeof value === 'object') textValue = JSON.stringify(value);
+  else textValue = String(value);
+  // Prevent spreadsheet formula injection while preserving ordinary text.
+  if (/^[\s]*[=+@\-]/.test(textValue)) textValue = `'${textValue}`;
+  return `"${textValue.replace(/"/g, '""')}"`;
+}
+
+router.get('/products/export.csv', requirePermission('products:read'), async (req, res, next) => {
+  try {
+    const filter = scope(req);
+    if (req.query.status === 'archived') filter.archived = true;
+    else if (req.query.status !== 'all') filter.archived = { $ne: true };
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q) {
+      const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { name: new RegExp(safe, 'i') },
+        { description: new RegExp(safe, 'i') },
+        { sku: new RegExp(safe, 'i') }
+      ];
+    }
+    if (req.query.categoryId) filter.categoryId = req.query.categoryId;
+    if (req.query.available !== undefined) filter.available = req.query.available === 'true';
+    if (req.query.stock === 'out') filter.stockQuantity = 0;
+    if (req.query.stock === 'low') filter.stockQuantity = { $gt: 0, $lte: 5 };
+    if (req.query.stock === 'tracked') filter.stockQuantity = { $ne: null };
+
+    const products = await Product.find(filter)
+      .populate('categoryId', 'name parentId')
+      .populate('brandId', 'name')
+      .sort({ legacyId: 1, _id: 1 })
+      .lean();
+    const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
+    const categoryPathById = new Map(categoryRows.map(category => [String(category._id), category.fullName]));
+    const headers = [
+      'SKU', 'Legacy product number', 'Product name', 'Category', 'Brand', 'Audience',
+      'Product type', 'Regular price', 'Sale price', 'Selling price', 'Stock quantity',
+      'Available', 'Archived', 'New arrival', 'Tag', 'Labels', 'Custom labels',
+      'Description', 'Key features', 'Colours', 'Variants', 'Images', 'Videos',
+      'Main image', 'Product attributes', 'Created at', 'Updated at'
+    ];
+    const rows = products.map(product => {
+      const regularPrice = Number(product.price || 0);
+      const salePrice = product.salePrice != null && Number(product.salePrice) <= regularPrice ? Number(product.salePrice) : regularPrice;
+      const categoryId = product.categoryId?._id || product.categoryId;
+      const category = categoryPathById.get(String(categoryId)) || product.categoryId?.name || product.category || '';
+      const variants = (product.variants || product.models || []).map(variant => typeof variant === 'string' ? { name: variant } : {
+        name: variant.name,
+        regularPrice: variant.price ?? regularPrice,
+        salePrice: variant.salePrice ?? variant.price ?? salePrice
+      });
+      const attributes = product.attributes instanceof Map ? Object.fromEntries(product.attributes) : (product.attributes || {});
+      return [
+        product.sku, product.legacyId, product.name, category, product.brandId?.name || product.brand,
+        attributes.audience || product.gender, product.productType || product.watchType,
+        regularPrice, product.salePrice, salePrice, product.stockQuantity,
+        product.available !== false, !!product.archived, !!product.isNew, product.tag,
+        product.labels || [], product.customLabels || [], product.description,
+        product.keyFeatures || [], product.colors || [], variants,
+        product.images || (product.image ? [product.image] : []), product.videos || [], product.image,
+        attributes, product.createdAt, product.updatedAt
+      ];
+    });
+    const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const date = new Date().toISOString().slice(0, 10);
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="mm-luxe-products-${date}.csv"`);
+    res.send(`\uFEFF${csv}\r\n`);
+  } catch (error) { next(error); }
+});
+
+router.get('/products', requirePermission('products:read'), async (req, res, next) => {
+  try {
+    const filter = scope(req);
+    if (req.query.status === 'archived') filter.archived = true;
+    else if (req.query.status !== 'all') filter.archived = { $ne: true };
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    if (q) filter.$or = [{ name: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }, { description: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }];
+    if (req.query.categoryId) filter.categoryId = req.query.categoryId;
+    if (req.query.available !== undefined) filter.available = req.query.available === 'true';
+    if (req.query.stock === 'out') filter.stockQuantity = 0;
+    if (req.query.stock === 'low') filter.stockQuantity = { $gt: 0, $lte: 5 };
+    if (req.query.stock === 'tracked') filter.stockQuantity = { $ne: null };
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1), limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+    // Keep every sort option offered by the admin catalogue UI in sync with
+    // the database query. Add a deterministic tie-breaker so pagination does
+    // not shuffle products that share the same name, price, or timestamp.
+    const sortOptions = {
+      name: { name: 1, _id: 1 },
+      price: { price: 1, _id: 1 },
+      '-price': { price: -1, _id: 1 },
+      newest: { createdAt: -1, _id: -1 },
+      updated: { updatedAt: -1, _id: -1 }
+    };
+    const sort = sortOptions[String(req.query.sort || '')] || { legacyId: 1, _id: 1 };
+    const [products, total] = await Promise.all([Product.find(filter).populate('categoryId', 'name').populate('brandId', 'name slug active').sort(sort).skip((page - 1) * limit).limit(limit).lean(), Product.countDocuments(filter)]);
+    const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
+    const pathById = new Map(categoryRows.map(category => [String(category._id), category.fullName]));
+    res.json({ products: products.map(product => ({ ...publicProduct(product), _id: product._id, categoryId: product.categoryId?._id, categoryPath: pathById.get(String(product.categoryId?._id)) || product.categoryId?.name || '', categoryActive: product.categoryId?.active !== false, archived: !!product.archived })), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+  } catch (error) { next(error); }
+});
+
+router.get('/products/:id', requirePermission('products:read'), async (req, res, next) => {
+  try {
+    const product = await Product.findOne({ _id: req.params.id, ...scope(req) }).populate('categoryId', 'name active attributes slug').populate('brandId', 'name slug active').lean();
+    if (!product) return res.status(404).json({ message: 'Product not found.' });
+    const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
+    const selectedCategory = categoryRows.find(category => String(category._id) === String(product.categoryId?._id));
+    res.json({ product: {
+      ...publicProduct(product), price: product.price, salePrice: product.salePrice,
+      variants: (product.variants?.length ? product.variants : (product.models || []).map(name => ({ name, price: null, salePrice: null }))).map(variant => ({ _id: variant._id ? String(variant._id) : null, name: variant.name, price: variant.price ?? null, salePrice: variant.salePrice ?? null })),
+      variationsEnabled: !!product.variationsEnabled,
+      defaultVariantId: product.defaultVariantId ? String(product.defaultVariantId) : null,
+      _id: product._id, categoryId: product.categoryId?._id,
+      categoryPath: selectedCategory?.fullName || product.categoryId?.name || '',
+      attributeDefinitions: selectedCategory?.attributes || [],
+      categoryActive: product.categoryId?.active !== false, archived: !!product.archived,
+      stockQuantity: product.stockQuantity, updatedAt: product.updatedAt
+    } });
+  } catch (error) { next(error); }
+});
+
+router.post('/products', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const data = productData(req.body || {});
+    const category = await Category.findOne({ _id: req.body && req.body.categoryId, ...categoryScope(req) }).lean();
+    const brand = req.body?.brandId ? await Brand.findOne({ _id: req.body.brandId, ...scope(req), active: true }).lean()
+      : (req.body?.brand ? await Brand.findOne({ ...scope(req), active: true, name: String(req.body.brand).trim() }).lean() : null);
+    if (!data) return res.status(400).json({ message: 'Check the product name, price, image links, sale price, and option prices.' });
+    if (!category) return res.status(400).json({ message: 'The selected category is no longer available. Refresh the category list and choose again.' });
+    if (!category.active) return res.status(400).json({ message: 'The selected category is hidden. Make it visible before adding products.' });
+    if (req.body?.brandId && !brand) return res.status(400).json({ message: 'Choose an active brand.' });
+    if (req.body?.brand && !brand) return res.status(400).json({ message: 'Choose an active brand from the brand collection.' });
+    if (brand) { data.brandId = brand._id; data.brand = brand.name; }
+    data.attributes = productAttributes(data.attributes, category.attributes);
+    if (data.attributes === null) return res.status(400).json({ message: 'Complete the required category attributes and choose valid options.' });
+    const lastProduct = await Product.findOne(scope(req)).sort({ legacyId: -1 }).lean();
+    const { defaultVariantName, ...productFields } = data;
+    const sku = await generateProductSku(req.shop?._id || null, category.name);
+    const product = await Product.create({ ...scope(req), ...productFields, sku, categoryId: category._id, slug: slugify(data.name), legacyId: lastProduct ? lastProduct.legacyId + 1 : 1 });
+    if (defaultVariantName) { product.defaultVariantId = product.variants.find(variant => variant.name === defaultVariantName)?._id || null; await product.save(); }
+    await audit(req, 'product.created', 'Product', product._id, { name: product.name });
+    const populated = await product.populate('categoryId', 'name');
+    res.status(201).json({ product: { ...publicProduct(populated), _id: product._id, categoryId: category._id } });
+  } catch (error) { next(error); }
+});
+
+router.patch('/products/:id', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const product = await Product.findOne({ _id: req.params.id, ...scope(req) });
+    if (!product) return res.status(404).json({ message: 'Product not found.' });
+    const data = productData({ ...product.toObject(), ...(req.body || {}) });
+    const categoryId = req.body && req.body.categoryId === undefined ? product.categoryId : req.body.categoryId;
+    const category = await Category.findOne({ _id: categoryId, ...categoryScope(req) }).lean();
+    const brandId = req.body?.brandId === undefined ? product.brandId : req.body.brandId;
+    const currentBrandId = product.brandId ? String(product.brandId._id || product.brandId) : '';
+    let brand = null;
+    if (brandId) {
+      const candidate = await Brand.findOne({ _id: brandId, ...scope(req) }).lean();
+      brand = candidate && (candidate.active || String(candidate._id) === currentBrandId) ? candidate : null;
+      if (!brand) return res.status(400).json({ message: 'Choose an active brand.' });
+    } else if (req.body?.brandId === undefined && req.body?.brand) {
+      brand = await Brand.findOne({ ...scope(req), active: true, name: String(req.body.brand).trim() }).lean();
+    }
+    if (!data) return res.status(400).json({ message: 'Check the product name, price, image links, sale price, and option prices.' });
+    if (!category) return res.status(400).json({ message: 'The selected category is no longer available. Refresh the category list and choose again.' });
+    if (!category.active) return res.status(400).json({ message: 'The selected category is hidden. Make it visible before saving products.' });
+    if (brandId && !brand) return res.status(400).json({ message: 'Choose an active brand.' });
+    if (brand) { data.brandId = brand._id; data.brand = brand.name; } else if (req.body?.brandId === null) { data.brandId = null; }
+    data.attributes = productAttributes(data.attributes, category.attributes);
+    if (data.attributes === null) return res.status(400).json({ message: 'Complete the required category attributes and choose valid options.' });
+    const { defaultVariantName, ...productFields } = data;
+    if (defaultVariantName && !productFields.defaultVariantId) productFields.defaultVariantId = product.variants.find(variant => variant.name === defaultVariantName)?._id || null;
+    product.set({ ...productFields, categoryId: category._id, slug: slugify(data.name) });
+    await product.save();
+    await audit(req, 'product.updated', 'Product', product._id, { name: product.name });
+    const populated = await product.populate('categoryId', 'name');
+    res.json({ product: { ...publicProduct(populated), _id: product._id, categoryActive: populated.categoryId?.active !== false, archived: !!product.archived, updatedAt: product.updatedAt } });
+  } catch (error) { next(error); }
+});
+
+router.post('/products/:id/:action', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    if (!['archive', 'restore'].includes(req.params.action)) return res.status(404).json({ message: 'Not found.' });
+    const archived = req.params.action === 'archive';
+    const product = await Product.findOneAndUpdate({ _id: req.params.id, ...scope(req) }, { $set: { archived } }, { new: true });
+    if (!product) return res.status(404).json({ message: 'Product not found.' });
+    await audit(req, archived ? 'product.archived' : 'product.restored', 'Product', product._id, { name: product.name });
+    res.json({ product: { ...publicProduct(product), _id: product._id, archived } });
+  } catch (error) { next(error); }
+});
+
+router.post('/products/bulk', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const action = req.body?.action;
+    if (!ids.length || ids.length > 100 || !['available', 'unavailable', 'archive', 'restore'].includes(action)) return res.status(400).json({ message: 'Choose up to 100 products and a valid action.' });
+    const field = ['archive', 'restore'].includes(action) ? { archived: action === 'archive' } : { available: action === 'available' };
+    const result = await Product.updateMany({ _id: { $in: ids }, ...scope(req) }, { $set: field });
+    await audit(req, 'products.bulk_updated', 'Product', '', { action, modified: result.modifiedCount });
+    res.json({ modified: result.modifiedCount });
+  } catch (error) { next(error); }
+});
+
+module.exports = router;

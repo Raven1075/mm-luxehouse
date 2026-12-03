@@ -1,4 +1,5 @@
 const Product = require('../models/Product');
+const { hasTrackedStock } = require('./inventoryRules');
 
 function quantities(items) {
   return items.reduce((all, item) => all.set(item.productId, (all.get(item.productId) || 0) + item.qty), new Map());
@@ -9,7 +10,9 @@ async function reserveInventory(items, shopId = null) {
   try {
     for (const [legacyId, quantity] of quantities(items)) {
       const product = await Product.findOne({ shopId, legacyId }).lean();
-      if (!product || product.stockQuantity === null) continue;
+      // Treat both explicit null and legacy undefined values as untracked stock.
+      // Without this guard, older records could incorrectly fail the atomic reservation.
+      if (!hasTrackedStock(product)) continue;
       const result = await Product.updateOne({ _id: product._id, stockQuantity: { $gte: quantity } }, { $inc: { stockQuantity: -quantity } });
       if (!result.modifiedCount) {
         await releaseInventory(reserved, shopId);

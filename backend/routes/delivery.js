@@ -1,7 +1,8 @@
 const express = require('express');
 const DeliveryLocation = require('../models/DeliveryLocation');
 const { loadSettings } = require('../services/settings');
-const { publicLocation, matchFromList } = require('../services/delivery');
+const { publicLocation } = require('../services/delivery');
+const { matchGpsToDeliveryArea } = require('../services/deliveryGeocoder');
 const { seedDeliveryLocations } = require('../services/seed');
 
 const router = express.Router();
@@ -32,9 +33,8 @@ router.post('/match-gps', async (req, res, next) => {
   try {
     const { latitude, longitude, accuracy } = req.body || {};
     const settings = await loadSettings();
-    if (!settings.gpsMatchingEnabled) return res.json({ status: 'unavailable' });
-    const refs = await DeliveryLocation.find({ active: true, coordinatesVerified: true }).lean();
-    res.json(matchFromList(Number(latitude), Number(longitude), accuracy === undefined ? NaN : Number(accuracy), refs, settings));
+    const refs = await DeliveryLocation.find({ active: true }).lean();
+    res.json(await matchGpsToDeliveryArea({ latitude, longitude, accuracy, locations: refs, settings }));
   } catch (error) { next(error); }
 });
 

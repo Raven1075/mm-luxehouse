@@ -1,5 +1,5 @@
 // Pure delivery helpers (no database access) so they can be tested in isolation.
-const DEFAULT_SETTINGS = { parcelFee: 300, gpsMatchingEnabled: false, gpsMaxAccuracyM: 1500, gpsDefaultRadiusKm: 3 };
+const DEFAULT_SETTINGS = { parcelFee: 300, gpsMatchingEnabled: true, gpsMaxAccuracyM: 1500, gpsDefaultRadiusKm: 3 };
 const AMBIGUITY_KM = 0.75; // candidates this close in distance, with different fees, are never auto-picked
 
 function resolveFee(loc, settings = DEFAULT_SETTINGS) {

@@ -40,7 +40,7 @@ const schema = new mongoose.Schema({
   watchType: { type: String, default: '', trim: true, maxlength: 120, index: true },
   gender: { type: String, default: '', trim: true, maxlength: 40, index: true },
   attributes: { type: mongoose.Schema.Types.Mixed, default: {} },
-  stockQuantity: { type: Number, default: null, min: 0 }
+  stockQuantity: { type: Number, default: null, min: 0, validate: { validator: value => value == null || Number.isInteger(value), message: 'Stock quantity must be a whole number.' } }
 }, { timestamps: true, suppressReservedKeysWarning: true });
 
 schema.index({ shopId: 1, legacyId: 1 }, { unique: true });

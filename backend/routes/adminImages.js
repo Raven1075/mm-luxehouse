@@ -22,6 +22,11 @@ router.get('/', requirePermission('products:read'), async (req, res, next) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(60, Math.max(1, Number.parseInt(req.query.limit, 10) || 30));
+    const requestedSort = String(req.query.sort || 'newest').toLowerCase();
+    const sort = ['az', 'za', 'oldest', 'newest'].includes(requestedSort) ? requestedSort : 'newest';
+    const sortSpec = sort === 'az' || sort === 'za'
+      ? { originalName: sort === 'za' ? -1 : 1, _id: 1 }
+      : { createdAt: sort === 'oldest' ? 1 : -1, _id: sort === 'oldest' ? 1 : -1 };
     const filter = req.shopId
       ? { $or: [{ shopId: req.shopId }, { shopId: null }] }
       : { ...scope(req) };
@@ -29,10 +34,10 @@ router.get('/', requirePermission('products:read'), async (req, res, next) => {
     if (req.query.resourceType === 'image') filter.$and = [...(filter.$and || []), { $or: [{ resourceType: 'image' }, { resourceType: { $exists: false } }] }];
     else if (req.query.resourceType === 'video') filter.resourceType = 'video';
     const [images, total] = await Promise.all([
-      ImageAsset.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      ImageAsset.find(filter).collation({ locale: 'en', strength: 2, numericOrdering: true }).sort(sortSpec).skip((page - 1) * limit).limit(limit).lean(),
       ImageAsset.countDocuments(filter)
     ]);
-    res.json({ images, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    res.json({ images, pagination: { page, limit, total, pages: Math.ceil(total / limit), sort } });
   } catch (error) { next(error); }
 });
 

@@ -20,6 +20,8 @@
 .address-fields{margin-top:26px}
 .locate-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .btn-locate{gap:10px}
+.location-help{font-size:10px;line-height:1.7;color:var(--muted);margin:10px 0 0;max-width:680px}
+.location-help a{color:var(--navy);text-decoration:underline;text-underline-offset:2px}
 .btn-locate svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .locate-status{font-size:11px;line-height:1.7;color:var(--muted);flex:1;min-width:200px}

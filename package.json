@@ -13,7 +13,8 @@
     "migrate:pricing": "node backend/scripts/migrate-pricing.js",
     "backfill:customers": "node backend/scripts/backfill-customers.js",
     "test": "node --test backend/tests/*.test.js",
-    "migrate:product-codes": "node backend/scripts/migrate-product-codes.js"
+    "migrate:product-codes": "node backend/scripts/migrate-product-codes.js",
+    "audit:catalogue": "node backend/scripts/audit-catalogue.js"
   },
   "dependencies": {
     "axios": "^1.21.1",

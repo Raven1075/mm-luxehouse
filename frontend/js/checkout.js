@@ -59,7 +59,7 @@
     const loc = state.location;
     selectedBox.hidden = !loc;
     if (!loc) return;
-    const note = state.source === 'gps' ? 'Detected from your location. Not right? Choose another area.'
+    const note = state.source === 'gps' ? 'Suggested from your location. Please check this is your area; choose another if it is not right.'
       : loc.deliveryType === 'parcel' ? 'Delivered by courier outside Nairobi.'
       : loc.deliveryType === 'manual_review' ? 'Outside our Nairobi delivery zones. We’ll confirm delivery with you.' : '';
     selectedBox.innerHTML = `<div><strong>${esc(loc.name)}</strong><span>${esc(feeText(loc))}</span>${note ? `<small>${esc(note)}</small>` : ''}</div><button type="button" class="text-button" data-clear-location>Change</button>`;
@@ -145,12 +145,13 @@
 
   function chooseLocation(loc, source) {
     state.location = loc; state.source = source;
+    if (source !== 'gps') state.gps = null;
     search.value = ''; closeList(); clearError('location');
     const estate = form.elements.estate;
     if (!estate.value.trim() || estate.dataset.auto === '1') { estate.value = loc.name; estate.dataset.auto = '1'; clearError('estate'); }
     renderAll();
   }
-  const clearLocation = () => { state.location = null; state.source = null; renderAll(); search.focus(); };
+  const clearLocation = () => { state.location = null; state.source = null; state.gps = null; renderAll(); search.focus(); };
 
   search.addEventListener('input', renderList);
   search.addEventListener('focus', renderList);
@@ -172,30 +173,40 @@
 
   /* ---------- GPS detection (optional) ---------- */
   function useMyLocation() {
-    if (!navigator.geolocation) { setStatus('Your browser can’t share your location. Search for your area instead.', 'warn'); return; }
-    locateButton.disabled = true; setStatus('Finding your location…');
+    if (!window.isSecureContext && location.hostname !== 'localhost') {
+      setStatus('Location needs a secure HTTPS connection. Open the secure site address, or search for your area instead.', 'warn'); return;
+    }
+    if (!navigator.geolocation) { setStatus('Location services are unavailable in this browser. Search for your area instead.', 'warn'); return; }
+    locateButton.disabled = true; setStatus('Requesting location permission…');
     navigator.geolocation.getCurrentPosition(async position => {
       const { latitude, longitude, accuracy } = position.coords;
-      locateButton.disabled = false;
-      if (accuracy > GPS_MAX_ACCURACY_M) { state.gps = null; setStatus(`Your location reading is too imprecise (about ${Math.round(accuracy)} m). Try again outdoors, or search for your area.`, 'warn'); return; }
+      if (![latitude, longitude, accuracy].every(Number.isFinite)) {
+        locateButton.disabled = false; setStatus('Your device returned an invalid location. Try again or search for your area.', 'warn'); return;
+      }
+      if (accuracy > GPS_MAX_ACCURACY_M) {
+        locateButton.disabled = false; state.gps = null;
+        setStatus(`Your location reading is too imprecise (about ${Math.round(accuracy)} m). Turn on device location and try again outdoors, or search for your area.`, 'warn'); return;
+      }
       state.gps = { latitude, longitude, accuracy: Math.round(accuracy) };
+      setStatus('Location found. Identifying your delivery area…');
       try {
-        const response = await fetch('/api/delivery/match-gps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state.gps) });
+        const endpoint = new URL('/api/delivery/match-gps', window.location.origin);
+        const response = await fetch(endpoint.href, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(state.gps) });
         const result = await response.json().catch(() => null);
-        if (!response.ok || result?.status === 'unavailable') {
-          handleMatch(matchFallbackGps(state.gps));
-          return;
-        }
-        handleMatch(result || { status: 'outside_coverage' });
+        if (!response.ok || result?.status === 'unavailable') handleMatch(matchFallbackGps(state.gps));
+        else handleMatch(result || { status: 'outside_coverage' });
       } catch {
         handleMatch(matchFallbackGps(state.gps));
-      }
+      } finally { locateButton.disabled = false; }
     }, error => {
       locateButton.disabled = false;
-      setStatus(error.code === 1 ? 'Location access is blocked. Allow it in your browser, or search for your area instead.'
-        : error.code === 3 ? 'Finding your location took too long. Try again, or search for your area.'
-        : 'We couldn’t read your location. Search for your area instead.', 'warn');
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+      const messages = {
+        1: 'Location permission was denied. In your browser site settings, allow Location for this website, then try again.',
+        2: 'Your device could not determine your location. Turn on Location/GPS, check device location permission for your browser, and try again.',
+        3: 'Location request timed out. Move near a window or outdoors, turn on precise location, and try again.'
+      };
+      setStatus(messages[error.code] || 'We couldn’t read your location. Check browser and device location settings, or search for your area.', 'warn');
+    }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 10000 });
   }
 
   function handleMatch(result) {

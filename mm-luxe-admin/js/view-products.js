@@ -327,7 +327,7 @@ async function optimiseProductImage(file) {
         let page = 0, pages = 1, total = 0, loading = false, term = '', requestId = 0;
         const grid = h('div', { class: 'product-image-grid' });
         const search = h('input', { type: 'search', placeholder: 'Search all image names', 'aria-label': 'Search image names' });
-        const sortSelect = h('select', { 'aria-label': 'Sort library images', title: 'Sort library images' },
+        const sortSelect = h('select', { 'aria-label': 'Sort library images', title: 'Sort library images', value: 'az' },
           h('option', { value: 'newest' }, 'Newest first'),
           h('option', { value: 'oldest' }, 'Oldest first'),
           h('option', { value: 'az' }, 'Name: A–Z'),
@@ -372,7 +372,7 @@ async function optimiseProductImage(file) {
           if (reset) { page = 0; pages = 1; total = 0; assets.clear(); grid.replaceChildren(); }
           status.textContent = `Loading image library${total ? ` · ${assets.size} of ${total}` : '…'}`;
           try {
-            const result = await MM.api('GET', '/api/admin/images', { query: { page: nextPage, limit: 60, resourceType: 'image', ...(term ? { q: term } : {}) } });
+            const result = await MM.api('GET', '/api/admin/images', { query: { page: nextPage, limit: 60, resourceType: 'image', sort: sortSelect.value, ...(term ? { q: term } : {}) } });
             if (expectedRequest !== requestId) return false;
             const metadata = result.pagination || {};
             page = Number(metadata.page) || nextPage;
@@ -404,7 +404,7 @@ async function optimiseProductImage(file) {
           if (currentRequest === requestId && !loading) updateStatus();
         };
         search.addEventListener('input', MM.debounce(() => { term = search.value.trim(); loadAllPages(true); }, 350));
-        sortSelect.addEventListener('change', draw);
+        sortSelect.addEventListener('change', () => loadAllPages(true));
         const loadingPromise = loadAllPages(true);
         ui.modal({ title: 'Choose from image library', wide: true, content: h('div', null, pickerControls, grid, status, more), actions: [
           { label: 'Cancel', onClick: close => close() },
@@ -552,12 +552,13 @@ async function optimiseProductImage(file) {
     const canManage = MM.session.can('products:manage');
     const search = h('input', { type: 'search', placeholder: 'Search media names', 'aria-label': 'Search media names' });
     const typeFilter = h('select', { 'aria-label': 'Filter media type' }, h('option', { value: '' }, 'All media'), h('option', { value: 'image' }, 'Images'), h('option', { value: 'video' }, 'Videos'));
+    const sortFilter = h('select', { 'aria-label': 'Sort media', value: 'az' }, h('option', { value: 'az' }, 'Name: A–Z'), h('option', { value: 'za' }, 'Name: Z–A'), h('option', { value: 'newest' }, 'Newest first'), h('option', { value: 'oldest' }, 'Oldest first')); 
     const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
     const grid = h('div', { class: 'product-image-grid' });
     const status = h('p', { class: 'small muted', 'aria-live': 'polite' });
     let page = 1, assets = [], pages = 1;
     const load = async () => {
-      const result = await MM.api('GET', '/api/admin/images', { query: { page, limit: 48, q: search.value.trim(), resourceType: typeFilter.value } });
+      const result = await MM.api('GET', '/api/admin/images', { query: { page, limit: 48, q: search.value.trim(), resourceType: typeFilter.value, sort: sortFilter.value } });
       assets = result.images; pages = result.pagination.pages || 1;
       grid.replaceChildren(...assets.map(asset => h('article', { class: 'product-image-item' },
         asset.resourceType === 'video'
@@ -602,10 +603,11 @@ async function optimiseProductImage(file) {
     });
     search.addEventListener('input', MM.debounce(() => { page = 1; load().catch(error => ui.toast(error.message, 'bad')); }, 300));
     typeFilter.addEventListener('change', () => { page = 1; load().catch(error => ui.toast(error.message, 'bad')); });
+    sortFilter.addEventListener('change', () => { page = 1; load().catch(error => ui.toast(error.message, 'bad')); });
     await load();
     return h('div', null,
       h('div', { class: 'page-head' }, h('div', null, h('p', { class: 'eyebrow' }, 'Catalogue'), h('h1', null, 'Media library'), h('p', null, 'Sync images and videos from all Cloudinary folders, then reuse them for products.')), h('div', { class: 'actions' }, sync, canManage ? upload : null)),
-      file, h('div', { class: 'toolbar' }, search, typeFilter),
+      file, h('div', { class: 'toolbar' }, search, typeFilter, sortFilter),
       h('div', { class: 'card card-pad' }, grid, status, h('div', { class: 'actions' }, previous, next)));
   } });
 

@@ -13,15 +13,20 @@ const logoPath = path.join(frontendDir, 'assets/images/favicon.png');
 const indexPath = path.join(frontendDir, 'index.html');
 const allowedOrigins = (process.env.ADMIN_ORIGINS || '')
   .split(',')
-  .map(origin => origin.trim())
+  .map(origin => origin.trim().replace(/\/$/, ''))
   .filter(Boolean);
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  const isAllowed = !origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin) || allowedOrigins.includes('*');
-  if (isAllowed && origin) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
+  // Same-origin requests and non-browser clients need no CORS grant. Cross-origin
+  // Admin requests are denied unless their exact origin is explicitly configured.
+  if (origin) {
+    const normalizedOrigin = String(origin).replace(/\/$/, '');
+    if (!allowedOrigins.includes(normalizedOrigin)) {
+      return res.status(403).json({ error: 'origin_not_allowed', message: 'This application origin is not authorized.' });
+    }
+    res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Shop-Id');
@@ -110,6 +115,8 @@ app.use((error, req, res, next) => {
   console.error(error);
   res.status(error.status || 500).json({ message: error.status ? error.message : 'Something went wrong. Please try again.' });
 });
+
+if (!allowedOrigins.length) console.warn('ADMIN_ORIGINS is empty: cross-origin Admin browser requests are blocked until the exact Admin URL is configured.');
 
 const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI;

@@ -3,7 +3,8 @@ const crypto = require('crypto');
 const Order = require('../models/Order');
 const DeliveryLocation = require('../models/DeliveryLocation');
 const { loadSettings } = require('../services/settings');
-const { publicLocation, matchFromList } = require('../services/delivery');
+const { publicLocation } = require('../services/delivery');
+const { matchGpsToDeliveryArea } = require('../services/deliveryGeocoder');
 const { buildOrder } = require('../services/orderBuilder');
 const { loadStorefrontCatalogue } = require('../services/catalogue');
 const { findOrCreateCustomer, recordCustomerOrder } = require('../services/customers');
@@ -36,7 +37,7 @@ router.post('/', limiter, async (req, res, next) => {
 
     const gps = req.body && req.body.delivery && req.body.delivery.gps;
     const gpsMatch = gps && req.body.delivery.source === 'gps'
-      ? matchFromList(Number(gps.latitude), Number(gps.longitude), gps.accuracy === undefined ? NaN : Number(gps.accuracy), rows.filter(r => r.coordinatesVerified), settings)
+      ? await matchGpsToDeliveryArea({ latitude: gps.latitude, longitude: gps.longitude, accuracy: gps.accuracy, locations: rows, settings })
       : null;
 
     const result = buildOrder(req.body, { catalogue, locations, gpsMatch });

@@ -67,10 +67,34 @@ function getAttribute(product, config) {
   return attributeValue(product, config.aliases);
 }
 
+function canonicalMainColour(value) {
+  const cleaned = normaliseText(value).toLocaleLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  const aliases = {
+    'rosegold': 'Rose Gold', 'rose gold': 'Rose Gold', 'pink gold': 'Rose Gold',
+    'grey': 'Grey', 'gray': 'Grey', 'gunmetal': 'Gunmetal',
+    'navy': 'Navy Blue', 'navy blue': 'Navy Blue', 'dark blue': 'Blue',
+    'light blue': 'Blue', 'sky blue': 'Blue', 'royal blue': 'Blue',
+    'dark green': 'Green', 'light green': 'Green', 'olive': 'Green', 'olive green': 'Green',
+    'off white': 'White', 'ivory': 'White', 'cream': 'Cream',
+    'champagne gold': 'Gold', 'yellow gold': 'Gold', '18k gold': 'Gold',
+    'two tone': 'Two Tone', 'two-tone': 'Two Tone'
+  };
+  if (aliases[cleaned]) return aliases[cleaned];
+  const title = cleaned.replace(/\b\w/g, char => char.toUpperCase());
+  const known = ['Black', 'White', 'Silver', 'Gold', 'Bronze', 'Copper', 'Blue', 'Green', 'Red', 'Pink', 'Purple', 'Brown', 'Orange', 'Yellow', 'Grey', 'Cream', 'Beige', 'Gunmetal', 'Rose Gold', 'Navy Blue', 'Two Tone'];
+  return known.find(colour => colour.toLocaleLowerCase() === cleaned) || title;
+}
+
 function getAttributeValues(product, config) {
   const value = getAttribute(product, config);
-  if (Array.isArray(value)) return uniqueValues(value);
-  return uniqueValues(String(value || '').split(/[|,;]/));
+  const rawValues = Array.isArray(value) ? value : [value];
+  if (config.key === 'colors') {
+    // Treat each colour in a combination as an independent filter value.
+    // Hyphens are normalized first so names such as "rose-gold" remain one colour.
+    return uniqueValues(rawValues.flatMap(entry => String(entry || '').split(/[|,;/+&]|\band\b/i).map(part => canonicalMainColour(part))).filter(Boolean));
+  }
+  return uniqueValues(rawValues.flatMap(entry => String(entry || '').split(/[|,;]/)));
 }
 
 function priceOptions(items) {

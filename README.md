@@ -21,6 +21,9 @@ Administrator accounts use individual credentials and short-lived, revocable bea
 
 The former shared `ADMIN_TOKEN` admin page is no longer a supported sign-in method. The protected admin API exposes `POST /api/admin/auth/login`, `POST /api/admin/auth/logout`, and `GET /api/admin/auth/me`; authenticated administrator management lives at `/api/admin/users`.
 
+### Admin API origin allowlist
+The backend only grants browser CORS access to exact origins listed in `ADMIN_ORIGINS` (comma-separated, scheme and host only; no path and no wildcard). Set this on the Render backend to the deployed Admin static-site origin, for example `https://your-admin-site.onrender.com`. For local development, use `http://localhost:5173`. If multiple trusted Admin origins are used, list each separated by a comma. Same-origin storefront requests and non-browser clients do not require a CORS entry. An unlisted browser origin receives HTTP 403.
+
 ## Catalogue migration
 Products and categories are now backed by MongoDB. Run `npm run migrate:catalogue` once with `MONGODB_URI` configured to import the approved static catalogue. The import only adds missing records; it does not overwrite database edits. Until that explicit import has completed, the existing static catalogue remains a storefront and checkout fallback.
 
@@ -56,6 +59,9 @@ Reference coordinates are empty on purpose. To turn matching on: add latitude/lo
 - Checkout requires explicit acceptance of the Terms & Conditions and acknowledgement of the Privacy Policy. The API independently validates this acceptance and records the policy version and timestamp on each order.
 - Before public launch, replace/complete the business identity details in `frontend/legal.html`: legal operator name/status, company or business registration number where applicable, address for service, and a dedicated privacy/contact email. Confirm actual data processors, international data transfers, retention schedule, ODPC registration status, and final return/refund practice with a Kenyan advocate.
 - The legal copy is a project-specific starting draft, not legal advice or a compliance certification.
+
+## Image library sorting and search
+The image API supports server-side `az`, `za`, `newest`, and `oldest` sorting. Sorting is applied before pagination, so A–Z order and search cover the complete MongoDB-backed result set rather than only the images currently loaded in the browser. The Add Product image picker and Image Library now default to A–Z; changing the sort reloads the pages in the selected order while the product picker retains selections.
 
 ## Reusable product image library
 

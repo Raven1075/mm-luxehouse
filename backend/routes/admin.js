@@ -463,12 +463,7 @@ router.put('/settings', requireRole('super_admin'), async (req, res, next) => {
       updates.parcelFee = fee;
     }
     if (body.lowStockThreshold !== undefined && Number.isInteger(Number(body.lowStockThreshold)) && Number(body.lowStockThreshold) >= 1 && Number(body.lowStockThreshold) <= 1000) updates.lowStockThreshold = Number(body.lowStockThreshold);
-    if (body.gpsMatchingEnabled !== undefined) {
-      updates.gpsMatchingEnabled = !!body.gpsMatchingEnabled;
-      if (updates.gpsMatchingEnabled && !(await DeliveryLocation.exists({ ...locationScope(req), active: true, coordinatesVerified: true }))) {
-        return res.status(400).json({ message: 'Verify the coordinates of at least one delivery location before turning on GPS matching.' });
-      }
-    }
+    if (body.gpsMatchingEnabled !== undefined) updates.gpsMatchingEnabled = !!body.gpsMatchingEnabled;
     ['gpsMaxAccuracyM', 'gpsDefaultRadiusKm'].forEach(key => {
       if (body[key] !== undefined && Number.isFinite(Number(body[key])) && Number(body[key]) > 0) updates[key] = Number(body[key]);
     });

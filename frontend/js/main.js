@@ -98,8 +98,13 @@ function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_KEY, theme);
   document.querySelectorAll('[data-theme-toggle]').forEach(button => {
-    button.setAttribute('aria-label', theme === 'dark' ? 'Use light mode' : 'Use dark mode');
-    button.textContent = theme === 'dark' ? '☀' : '◐';
+    const dark = theme === 'dark';
+    button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    button.setAttribute('aria-pressed', String(dark));
+    const icon = button.querySelector('.theme-toggle-icon');
+    const label = button.querySelector('.theme-toggle-label');
+    if (icon) icon.textContent = dark ? '☀' : '◐';
+    if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
   });
   const logoSrc = theme === 'dark' ? LOGO_DARK : LOGO_LIGHT;
   document.querySelectorAll('[data-theme-logo]').forEach(img => { img.src = logoSrc; });
