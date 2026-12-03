@@ -109,3 +109,32 @@ test('disabled GPS matching never calls the geocoder', async () => {
   assert.equal(result.status, 'unavailable');
   assert.equal(called, false);
 });
+
+test('OSM administrative suffixes return selectable delivery-area suggestions instead of no match', () => {
+  const result = matchAddressFromList({ neighbourhood: 'Kilimani Ward', city: 'Nairobi', country: 'Kenya' }, records, DEFAULT_SETTINGS);
+  assert.equal(result.status, 'ambiguous');
+  assert.equal(result.matchedBy, 'address_suggestions');
+  assert.ok(result.candidates.some(location => location.slug === 'kilimani'));
+});
+
+test('address matching ignores broad Nairobi labels rather than treating them as a neighbourhood', () => {
+  const result = matchAddressFromList({ city: 'Nairobi', county: 'Nairobi County', country: 'Kenya' }, records, DEFAULT_SETTINGS);
+  assert.equal(result.status, 'outside_coverage');
+});
+
+test('GPS offers nearby verified delivery areas when the point is outside strict auto-match radius', async () => {
+  const locations = records.map(location => ({ ...location }));
+  const kilimani = locations.find(location => location.slug === 'kilimani');
+  kilimani.latitude = -1.2921;
+  kilimani.longitude = 36.7870;
+  kilimani.coordinatesVerified = true;
+  kilimani.radiusKm = 1;
+  const result = await matchGpsToDeliveryArea({
+    latitude: -1.31, longitude: 36.787, accuracy: 25, locations,
+    settings: DEFAULT_SETTINGS,
+    geocode: async () => ({ neighbourhood: 'Unlisted Estate', city: 'Nairobi' })
+  });
+  assert.equal(result.status, 'ambiguous');
+  assert.equal(result.matchedBy, 'nearby_coordinates');
+  assert.equal(result.candidates[0].slug, 'kilimani');
+});
