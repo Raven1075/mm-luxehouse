@@ -213,86 +213,212 @@ router.post('/products/videos', requirePermission('products:manage'), express.ra
 });
 
 router.get('/products/import-template.csv', requirePermission('products:manage'), (req, res) => {
-  const common = ['name', 'category', 'price', 'salePrice', 'image', 'description', 'keyFeatures', 'colors', 'variants', 'stockQuantity'];
-  const watch = ['brand', 'audience', 'colour', 'watch_type', 'case_diameter', 'band_width'];
-  const perfume = ['brand', 'audience', 'fragrance_type', 'concentration', 'fragrance_volume', 'scent_family'];
-  const headers = [...common, ...new Set([...watch, ...perfume])];
-  // Include one example for each built-in category. The watch example uses
-  // Automatic so the latest watch-type option is represented in the template.
-  const examples = [
-    {
-      name: 'Example automatic watch', category: 'Watches', price: '4500', image: 'https://example.com/replace-with-watch-image.jpg',
-      description: 'Replace this example with your product description.', keyFeatures: 'Automatic movement|Stainless steel case',
-      colors: 'Black|Silver', variants: 'Standard', stockQuantity: '10', brand: 'Example brand', audience: 'Unisex',
-      colour: 'Black', watch_type: 'Automatic', case_diameter: '40', band_width: '20'
-    },
-    {
-      name: 'Example perfume', category: 'Perfumes', price: '3500', image: 'https://example.com/replace-with-perfume-image.jpg',
-      description: 'Replace this example with your product description.', keyFeatures: 'Long lasting|Woody notes',
-      colors: '', variants: '100ml', stockQuantity: '10', brand: 'Example fragrance', audience: 'Unisex',
-      fragrance_type: 'Eau de parfum', concentration: '15–20%', fragrance_volume: '100', scent_family: 'Woody'
-    }
+  const headers = [
+    'SKU', 'Database product ID', 'name', 'category', 'price', 'salePrice', 'image', 'images', 'videos',
+    'description', 'keyFeatures', 'colors', 'variants', 'stockQuantity', 'brand', 'audience', 'productType',
+    'attributesJson', 'available', 'isNew', 'slug', 'seoTitle', 'metaDescription', 'focusKeyword',
+    'secondaryKeywords', 'seoDescription', 'imageAltText'
   ];
-  const csvRows = [headers, ...examples.map(example => headers.map(header => example[header] || ''))];
-  const csv = csvRows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const examples = [
+    ['','', 'Example automatic watch', 'Watches', '4500', '', 'https://example.com/replace-with-watch-image.jpg', '', '', 'Replace this example with your product description.', 'Automatic movement|Stainless steel case', 'Black|Silver', 'Standard', '10', 'Example brand', 'Unisex', 'Automatic', '{"watch_type":"Automatic","case_diameter":"40","band_width":"20"}', 'true', 'false', '', '', '', '', '', '', ''],
+    ['','', 'Example perfume', 'Perfumes', '3500', '', 'https://example.com/replace-with-perfume-image.jpg', '', '', 'Replace this example with your product description.', 'Long lasting|Woody notes', '', '100ml', '10', 'Example fragrance', 'Unisex', 'Eau de parfum', '{"fragrance_type":"Eau de parfum","concentration":"15–20%","fragrance_volume":"100","scent_family":"Woody"}', 'true', 'false', '', '', '', '', '', '', '']
+  ];
+  const csv = [headers, ...examples].map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', 'attachment; filename="mm-luxe-product-import-template.csv"');
   res.send(`\uFEFF${csv}\r\n`);
 });
 
+function parseImportCsv(input) {
+  const rows = []; let row = [], cell = '', quoted = false;
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    if (quoted && char === '"' && input[i + 1] === '"') { cell += '"'; i++; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === ',' && !quoted) { row.push(cell); cell = ''; }
+    else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && input[i + 1] === '\n') i++;
+      row.push(cell); cell = '';
+      if (row.some(value => value.trim())) rows.push(row);
+      row = [];
+    } else cell += char;
+  }
+  if (quoted) throw new Error('The CSV contains an unclosed quotation mark.');
+  if (cell || row.length) { row.push(cell); if (row.some(value => value.trim())) rows.push(row); }
+  return rows;
+}
+
+function importList(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return [];
+  if (raw.startsWith('[')) { try { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed; } catch {} }
+  return raw.split('|').map(item => item.trim()).filter(Boolean);
+}
+function importJson(value, fallback) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return fallback;
+  try { return JSON.parse(raw); } catch { throw new Error('A JSON column contains invalid JSON.'); }
+}
+function importBoolean(value, fallback) {
+  if (value === undefined || value === '') return fallback;
+  const normal = String(value).trim().toLowerCase();
+  if (['true','1','yes','available','published'].includes(normal)) return true;
+  if (['false','0','no','unavailable','hidden'].includes(normal)) return false;
+  throw new Error(`Invalid boolean value: ${value}. Use true or false.`);
+}
+
 router.post('/products/import', requirePermission('products:manage'), express.text({ type: ['text/csv', 'text/plain'], limit: '2mb' }), async (req, res, next) => {
   try {
     const input = String(req.body?.csv || req.body || '').replace(/^\uFEFF/, '');
-    const rows = [];
-    let row = [], cell = '', quoted = false;
-    for (let i = 0; i < input.length; i++) {
-      const char = input[i];
-      if (quoted && char === '"' && input[i + 1] === '"') { cell += '"'; i++; }
-      else if (char === '"') quoted = !quoted;
-      else if (char === ',' && !quoted) { row.push(cell); cell = ''; }
-      else if ((char === '\n' || char === '\r') && !quoted) {
-        if (char === '\r' && input[i + 1] === '\n') i++;
-        row.push(cell); cell = '';
-        if (row.some(value => value.trim())) rows.push(row);
-        row = [];
-      } else cell += char;
-    }
-    if (cell || row.length) { row.push(cell); rows.push(row); }
+    if (!input.trim()) return res.status(400).json({ message: 'The import file is empty.' });
+    let rows;
+    try { rows = parseImportCsv(input); } catch (error) { return res.status(400).json({ message: error.message }); }
     if (!rows.length) return res.status(400).json({ message: 'The import file is empty.' });
-    const headers = rows.shift().map(value => value.trim());
-    if (headers.some(header => !header) || new Set(headers).size !== headers.length) return res.status(400).json({ message: 'The import file has blank or duplicate column headings.' });
-    const index = Object.fromEntries(headers.map((header, i) => [header, i]));
-    if (!['name', 'category', 'price', 'image'].every(key => index[key] !== undefined)) return res.status(400).json({ message: 'Use the provided template with name, category, price and image columns.' });
+    const canonical = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const aliases = {
+      databaseproductid: 'productId', productid: 'productId', id: 'productId',
+      sku: 'sku', legacyproductnumber: 'legacyId', legacyid: 'legacyId',
+      productname: 'name', name: 'name', category: 'category', brand: 'brand', audience: 'audience',
+      producttype: 'productType', watchtype: 'productType', regularprice: 'price', price: 'price',
+      saleprice: 'salePrice', stockquantity: 'stockQuantity', available: 'available', archived: 'archived',
+      newarrival: 'isNew', isnew: 'isNew', tag: 'tag', labels: 'labels', customlabels: 'customLabels',
+      description: 'description', keyfeatures: 'keyFeatures', colours: 'colors', colors: 'colors',
+      variants: 'variants', images: 'images', videos: 'videos', mainimage: 'image', image: 'image',
+      productattributes: 'attributesJson', attributesjson: 'attributesJson', urlslug: 'slug', slug: 'slug',
+      seoslug: 'slug', seotitle: 'seoTitle', metadescription: 'metaDescription', focuskeyword: 'focusKeyword',
+      secondarykeywords: 'secondaryKeywords', seodescription: 'seoDescription', imagealttext: 'imageAltText',
+      canonicalpath: 'canonicalPath', createdat: 'createdAt', updatedat: 'updatedAt', sellingprice: 'sellingPrice'
+    };
+    const rawHeaders = rows.shift().map(value => value.trim());
+    if (rawHeaders.some(header => !header)) return res.status(400).json({ message: 'The import file contains a blank column heading.' });
+    const keys = rawHeaders.map(value => aliases[canonical(value)] || '');
+    if (keys.some((key, index) => !key && rawHeaders[index])) return res.status(400).json({ message: `Unsupported import column: ${rawHeaders[keys.findIndex(key => !key)]}. Download the latest import template or use the product export.` });
+    if (new Set(keys.filter(Boolean)).size !== keys.filter(Boolean).length) return res.status(400).json({ message: 'The file contains duplicate columns that map to the same field. Keep only one version of each column.' });
     if (rows.length > 200) return res.status(400).json({ message: 'Import up to 200 products at a time.' });
-    const categories = await Category.find(categoryScope(req)).lean();
-    const byName = new Map(categories.map(category => [category.name.toLowerCase(), category]));
-    const errors = [], valid = [];
+    const has = key => keys.includes(key);
+    if (!has('productId') && !has('sku') && !(has('name') && has('category') && has('price') && has('image'))) {
+      return res.status(400).json({ message: 'Include SKU or Database product ID for updates. New products need name, category, price and image.' });
+    }
+    const categories = enrichCategories(await Category.find(categoryScope(req)).lean());
+    const categoryByName = new Map();
+    categories.forEach(category => { categoryByName.set(category.fullName.toLowerCase(), category); categoryByName.set(category.name.toLowerCase(), category); });
+    let last = await Product.findOne(scope(req)).sort({ legacyId: -1 }).select('legacyId').lean();
+    let nextLegacyId = last ? last.legacyId + 1 : 1;
+    const seenIdentifiers = new Set();
+    const summary = { created: 0, updated: 0, failed: 0, results: [], errors: [] };
+
     for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-      const values = rows[rowIndex], get = key => values[index[key]] || '';
+      const values = rows[rowIndex];
+      const row = Object.fromEntries(keys.map((key, index) => [key, values[index] ?? '']));
+      const rowNumber = rowIndex + 2;
       try {
-        const categoryName = get('category').trim().toLowerCase();
-        const category = byName.get(categoryName);
+        const sku = String(row.sku || '').trim().toUpperCase();
+        const id = String(row.productId || '').trim();
+        if (sku && !/^[A-Z0-9][A-Z0-9-]{2,39}$/.test(sku)) throw new Error('SKU must be 3–40 characters and contain only letters, numbers and hyphens.');
+        if (id && !mongoose.isObjectIdOrHexString(id)) throw new Error('Database product ID is not valid.');
+        const identity = id ? `id:${id}` : sku ? `sku:${sku}` : '';
+        if (identity && seenIdentifiers.has(identity)) throw new Error('This product ID or SKU appears more than once in the same file. Keep one row per product.');
+        if (identity) seenIdentifiers.add(identity);
+
+        let existing = null;
+        if (id) existing = await Product.findOne({ _id: id, ...scope(req) });
+        if (sku) {
+          const bySku = await Product.findOne({ sku, ...scope(req) });
+          if (existing && bySku && String(existing._id) !== String(bySku._id)) throw new Error('The database product ID and SKU refer to different products.');
+          existing = existing || bySku;
+        }
+        if ((id || sku) && !existing) throw new Error(`No existing product matches ${id ? 'database ID ' + id : 'SKU ' + sku}. New products should leave both identifiers blank.`);
+
+        const seoOnly = existing && !['price','salePrice','image','images','videos','description','keyFeatures','colors','variants','stockQuantity','brand','productType','attributesJson','available','isNew','labels','customLabels','tag'].some(key => has(key) && String(row[key] ?? '') !== '');
+        if (seoOnly) {
+          const updates = {};
+          const seoMap = { slug: ['slug','seoSlug'], seoTitle: ['seoTitle'], metaDescription: ['metaDescription'], focusKeyword: ['focusKeyword'], seoDescription: ['seoDescription'], imageAltText: ['imageAltText'] };
+          for (const [field] of Object.entries(seoMap)) if (has(field) && row[field] !== '') {
+            const max = { slug: 120, seoTitle: 70, metaDescription: 170, focusKeyword: 100, seoDescription: 500, imageAltText: 180 }[field];
+            if (String(row[field]).length > max) throw new Error(`${field} exceeds ${max} characters.`);
+            updates[field] = field === 'slug' ? slugify(String(row[field])) : String(row[field]).trim();
+          }
+          if (has('secondaryKeywords') && row.secondaryKeywords !== '') {
+            const list = importList(row.secondaryKeywords);
+            if (list.length > 12 || list.some(item => typeof item !== 'string' || item.length > 100)) throw new Error('Secondary keywords must contain up to 12 phrases, each no longer than 100 characters.');
+            updates.secondaryKeywords = [...new Set(list.map(item => item.trim()).filter(Boolean))];
+          }
+          if (!Object.keys(updates).length) throw new Error('This row contains no SEO fields to update.');
+          if (updates.slug) {
+            const conflict = await Product.exists({ ...scope(req), slug: updates.slug, _id: { $ne: existing._id } });
+            if (conflict) throw new Error(`The URL slug "${updates.slug}" is already assigned to another product.`);
+          }
+          existing.set(updates); await existing.save();
+          await audit(req, 'product.updated', 'Product', existing._id, { name: existing.name, source: 'seo_spreadsheet_import' });
+          summary.updated++; summary.results.push({ row: rowNumber, action: 'updated', sku: existing.sku, name: existing.name, fields: Object.keys(updates) });
+          continue;
+        }
+
+        const categoryName = String(row.category || existing?.categoryId?.name || '').trim().toLowerCase();
+        const category = categoryName ? categoryByName.get(categoryName) : (existing ? categories.find(item => String(item._id) === String(existing.categoryId)) : null);
         if (!category || !category.active) throw new Error('Category is missing, unknown, or hidden.');
-        const parsedVariants = get('variants').split('|').map(name => name.trim()).filter(Boolean).map(name => ({ name }));
-        const attributes = get('attributesJson') ? JSON.parse(get('attributesJson')) : Object.fromEntries((category.attributes || []).filter(attribute => get(attribute.key) !== '').map(attribute => [attribute.key, get(attribute.key)]));
-        const product = productData({ name: get('name'), price: get('price'), salePrice: get('salePrice'), image: get('image'), images: [get('image')], description: get('description'), keyFeatures: get('keyFeatures').split('|'), brand: get('brand'), productType: get('productType'), gender: get('gender'), colors: get('colors').split('|').filter(Boolean), variants: parsedVariants.length ? parsedVariants : [{ name: 'Standard' }], stockQuantity: get('stockQuantity'), attributes, available: true });
-        if (!product) throw new Error('Product values or image URL are invalid.');
+        const parseArrayField = (key, fallback) => has(key) && row[key] !== '' ? importList(row[key]) : fallback;
+        const incomingImages = has('images') && row.images !== '' ? importJson(row.images, []) : undefined;
+        const variantsRaw = has('variants') && row.variants !== '' ? (String(row.variants).trim().startsWith('[') ? importJson(row.variants, []) : importList(row.variants).map(name => ({ name }))) : undefined;
+        const normalVariants = Array.isArray(variantsRaw) ? variantsRaw.map(item => {
+          const name = typeof item === 'string' ? item : item.name;
+          const oldVariant = existing?.variants?.find(variant => variant.name === name);
+          const id = typeof item === 'object' && item._id ? item._id : oldVariant?._id;
+          return { name, price: typeof item === 'object' ? (item.price ?? item.regularPrice ?? null) : null, salePrice: typeof item === 'object' ? (item.salePrice ?? null) : null, ...(id ? { _id: id } : {}) };
+        }) : undefined;
+        const attrs = has('attributesJson') && row.attributesJson !== '' ? importJson(row.attributesJson, {}) : undefined;
+        const body = existing ? existing.toObject() : {};
+        for (const key of ['name','price','salePrice','image','description','brand','productType','stockQuantity','slug','seoTitle','metaDescription','focusKeyword','seoDescription','imageAltText','tag']) if (has(key) && row[key] !== '') body[key] = row[key];
+        if (has('image') && row.image !== '') body.image = row.image;
+        if (incomingImages !== undefined) body.images = row.image ? [row.image, ...incomingImages.filter(image => image !== row.image)] : incomingImages; else if (!existing && body.image) body.images = [body.image];
+        if (normalVariants !== undefined && existing?.defaultVariantId && !normalVariants.some(variant => String(variant._id || '') === String(existing.defaultVariantId))) { body.defaultVariantId = null; body.defaultVariantName = ''; }
+        if (has('videos') && row.videos !== '') body.videos = parseArrayField('videos', []);
+        if (has('keyFeatures') && row.keyFeatures !== '') body.keyFeatures = parseArrayField('keyFeatures', []);
+        if (has('colors') && row.colors !== '') body.colors = parseArrayField('colors', []);
+        if (normalVariants !== undefined) body.variants = normalVariants;
+        if (has('secondaryKeywords') && row.secondaryKeywords !== '') body.secondaryKeywords = parseArrayField('secondaryKeywords', []);
+        if (has('labels') && row.labels !== '') body.labels = parseArrayField('labels', []);
+        if (has('customLabels') && row.customLabels !== '') body.customLabels = parseArrayField('customLabels', []);
+        if (attrs !== undefined) body.attributes = attrs;
+        if (has('audience') && row.audience !== '') body.gender = row.audience;
+        if (has('available') && row.available !== '') body.available = importBoolean(row.available, true);
+        if (has('isNew') && row.isNew !== '') body.isNew = importBoolean(row.isNew, false);
+        if (!existing && (!row.name || !row.category || row.price === '' || !(row.image || (incomingImages || []).length))) throw new Error('New products require name, category, price and a main image.');
+        if (existing && has('archived') && row.archived !== '') existing.archived = importBoolean(row.archived, existing.archived);
+        const product = productData(body);
+        if (!product) throw new Error('Product values are invalid. Check prices, images, options and SEO field lengths.');
         product.attributes = productAttributes(product.attributes, category.attributes);
         if (product.attributes === null) throw new Error('Category attributes are incomplete or invalid.');
-        valid.push({ product, category });
-      } catch (error) { errors.push({ row: rowIndex + 2, message: error.message || 'Invalid row.' }); }
+        const nextSlug = product.slug || (existing?.slug || slugify(product.name));
+        const slugConflict = await Product.exists({ ...scope(req), slug: nextSlug, ...(existing ? { _id: { $ne: existing._id } } : {}) });
+        if (slugConflict) throw new Error(`The URL slug "${nextSlug}" is already used. Provide a unique slug.`);
+        if (existing) {
+          const incomingSku = sku || existing.sku;
+          if (incomingSku) {
+            const skuConflict = await Product.exists({ ...scope(req), sku: incomingSku, _id: { $ne: existing._id } });
+            if (skuConflict) throw new Error(`SKU ${incomingSku} is already assigned to another product.`);
+          }
+          const { defaultVariantName, ...fields } = product;
+          existing.set({ ...fields, sku: incomingSku, categoryId: category._id, slug: nextSlug });
+          if (defaultVariantName) existing.defaultVariantId = existing.variants.find(variant => variant.name === defaultVariantName)?._id || null;
+          await existing.save();
+          await audit(req, 'product.updated', 'Product', existing._id, { name: existing.name, source: 'spreadsheet_import' });
+          summary.updated++; summary.results.push({ row: rowNumber, action: 'updated', sku: existing.sku, name: existing.name });
+        } else {
+          const finalSku = sku || await generateProductSku(req.shop?._id || null, category.name);
+          if (await Product.exists({ ...scope(req), sku: finalSku })) throw new Error(`SKU ${finalSku} is already assigned to another product. Use that SKU to update the existing product.`);
+          const { defaultVariantName, ...fields } = product;
+          const created = await Product.create({ ...scope(req), ...fields, sku: finalSku, categoryId: category._id, slug: nextSlug, legacyId: nextLegacyId++ });
+          if (defaultVariantName) { created.defaultVariantId = created.variants.find(variant => variant.name === defaultVariantName)?._id || null; await created.save(); }
+          await audit(req, 'product.created', 'Product', created._id, { name: created.name, source: 'spreadsheet_import' });
+          summary.created++; summary.results.push({ row: rowNumber, action: 'created', sku: created.sku, name: created.name });
+        }
+      } catch (error) {
+        summary.failed++; const detail = { row: rowNumber, message: error.message || 'Invalid row.' };
+        summary.errors.push(detail); summary.results.push({ ...detail, action: 'failed' });
+      }
     }
-    if (errors.length) return res.status(400).json({ message: 'No products were imported. Fix the listed rows and upload the file again.', errors });
-    let last = await Product.findOne(scope(req)).sort({ legacyId: -1 }).select('legacyId').lean();
-    const created = [];
-    for (const item of valid) {
-      const sku = await generateProductSku(req.shop?._id || null, item.category.name);
-      const product = await Product.create({ ...scope(req), ...item.product, sku, categoryId: item.category._id, slug: slugify(item.product.name), legacyId: last ? last.legacyId + 1 : 1 });
-      last = product;
-      await audit(req, 'product.created', 'Product', product._id, { name: product.name, source: 'spreadsheet_import' });
-      created.push(product._id);
-    }
-    res.status(201).json({ imported: created.length });
+    res.status(200).json({ ...summary, imported: summary.created + summary.updated, message: `Import finished: ${summary.created} created, ${summary.updated} updated, ${summary.failed} failed.` });
   } catch (error) { next(error); }
 });
 
@@ -476,7 +602,7 @@ router.get('/products/export.csv', requirePermission('products:read'), async (re
       const categoryId = product.categoryId?._id || product.categoryId;
       const category = categoryPathById.get(String(categoryId)) || product.categoryId?.name || product.category || '';
       const variants = (product.variants || product.models || []).map(variant => typeof variant === 'string' ? { name: variant } : {
-        name: variant.name,
+        _id: variant._id ? String(variant._id) : undefined, name: variant.name,
         regularPrice: variant.price ?? regularPrice,
         salePrice: variant.salePrice ?? variant.price ?? salePrice
       });
@@ -614,14 +740,25 @@ router.patch('/products/:id', requirePermission('products:manage'), async (req, 
 
 router.patch('/products/seo/bulk', requirePermission('products:manage'), async (req, res, next) => {
   try {
-    const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
+    const updates = Array.isArray(req.body) ? req.body : (Array.isArray(req.body?.updates) ? req.body.updates : []);
     if (!updates.length || updates.length > 200) return res.status(400).json({ message: 'Submit between 1 and 200 product SEO updates.' });
     const allowed = ['slug', 'seoTitle', 'metaDescription', 'focusKeyword', 'secondaryKeywords', 'seoDescription', 'imageAltText'];
-    const errors = [], prepared = [];
+    const errors = [], prepared = [], seen = new Set();
     for (let index = 0; index < updates.length; index++) {
       const row = updates[index] || {};
       const id = row.id || row.productId || row._id;
-      if (!id || !mongoose.isObjectIdOrHexString(String(id))) { errors.push({ row: index + 1, message: 'A valid product database ID is required.' }); continue; }
+      const sku = typeof row.sku === 'string' ? row.sku.trim().toUpperCase() : '';
+      if ((!id || !mongoose.isObjectIdOrHexString(String(id))) && !sku) { errors.push({ row: index + 1, message: 'Provide a valid product database ID or SKU.' }); continue; }
+      let product = id && mongoose.isObjectIdOrHexString(String(id)) ? await Product.findOne({ _id: id, ...scope(req) }).select('_id sku').lean() : null;
+      if (sku) {
+        const bySku = await Product.findOne({ sku, ...scope(req) }).select('_id sku').lean();
+        if (product && bySku && String(product._id) !== String(bySku._id)) { errors.push({ row: index + 1, message: 'The database ID and SKU refer to different products.' }); continue; }
+        product = product || bySku;
+      }
+      if (!product) { errors.push({ row: index + 1, message: `Product not found${sku ? ` for SKU ${sku}` : ''}.` }); continue; }
+      const productId = String(product._id);
+      if (seen.has(productId)) { errors.push({ row: index + 1, message: 'This product appears more than once in the SEO update file.' }); continue; }
+      seen.add(productId);
       const fields = {};
       for (const key of allowed) {
         if (row[key] === undefined) continue;
@@ -639,7 +776,7 @@ router.patch('/products/seo/bulk', requirePermission('products:manage'), async (
         }
       }
       if (!Object.keys(fields).length) errors.push({ row: index + 1, message: 'No SEO fields were supplied.' });
-      else prepared.push({ id: String(id), fields, row: index + 1 });
+      else prepared.push({ id: productId, fields, row: index + 1 });
     }
     if (errors.length) return res.status(400).json({ message: 'No SEO updates were applied. Correct the listed rows and retry.', errors });
     const ids = prepared.map(item => item.id);

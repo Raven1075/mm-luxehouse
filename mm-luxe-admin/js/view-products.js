@@ -41,7 +41,7 @@ async function optimiseProductImage(file) {
     const search = h('input', { type: 'search', placeholder: 'Search products', value: q.q || '', 'aria-label': 'Search products', oninput: MM.debounce(() => MM.setQuery({ q: search.value.trim(), page: '' }), 350) });
     const select = (name, options, label) => h('select', { 'aria-label': label, value: q[name] || '', onchange: event => MM.setQuery({ [name]: event.target.value, page: '' }) }, options.map(([value, text]) => h('option', { value }, text)));
     const filtered = q.q || q.categoryId || q.status || q.available || q.stock;
-    const importFile = h('input', { type: 'file', accept: '.csv,text/csv', hidden: true, 'aria-label': 'Choose product import CSV' });
+    const importFile = h('input', { type: 'file', accept: '.csv,.json,text/csv,application/json', hidden: true, 'aria-label': 'Choose product import CSV' });
     const template = h('button', { class: 'btn', type: 'button', onclick: async () => { try { const result = await MM.download('/api/admin/catalogue/products/import-template.csv'); ui.toast(`Downloaded ${result.filename}.`); } catch (error) { ui.toast(error.message, 'bad'); } } }, MM.icon('download'), 'Import template');
     const exportButton = h('button', { class: 'btn', type: 'button', onclick: async () => {
       try {
@@ -50,15 +50,50 @@ async function optimiseProductImage(file) {
       } catch (error) { ui.toast(error.message, 'bad'); }
     } }, MM.icon('download'), 'Export products');
     const importButton = h('button', { class: 'btn', type: 'button', onclick: () => importFile.click() }, 'Import products');
+    const importFeedback = h('section', { class: 'card card-pad mb', hidden: true, 'aria-live': 'polite' });
     importFile.addEventListener('change', async () => {
       const file = importFile.files[0]; importFile.value = '';
       if (!file) return;
+      importButton.disabled = true; importButton.textContent = 'Importing…';
       try {
-        const result = await MM.api('POST', '/api/admin/catalogue/products/import', { body: { csv: await file.text() } });
-        ui.toast(`${result.imported} product${result.imported === 1 ? '' : 's'} imported and saved.`); MM.render();
+        let result;
+        if (/\.json$/i.test(file.name)) {
+          let updates;
+          try { updates = JSON.parse(await file.text()); } catch { throw new Error('The JSON file is not valid.'); }
+          if (!Array.isArray(updates)) updates = updates?.updates;
+          if (!Array.isArray(updates)) throw new Error('The JSON file must contain an array of SKU-based SEO updates.');
+          const saved = await MM.api('PATCH', '/api/admin/catalogue/products/seo/bulk', { body: { updates } });
+          result = { created: 0, updated: saved.updated || 0, failed: 0, errors: [], message: `SEO import completed: ${saved.updated || 0} products updated.` };
+        } else {
+          result = await MM.api('POST', '/api/admin/catalogue/products/import', { body: { csv: await file.text() } });
+        }
+        const errors = result.errors || [];
+        const heading = h('div', { class: 'actions between mb' },
+          h('div', null, h('strong', null, 'Import results'), h('div', { class: 'small muted' }, result.message || 'Import completed.')),
+          h('button', { class: 'btn sm', type: 'button', onclick: () => MM.render() }, 'Refresh product list'));
+        const counts = h('div', { class: 'actions mb' },
+          ui.badge(`${result.created || 0} created`, 'ok'),
+          ui.badge(`${result.updated || 0} updated`, 'plain'),
+          ui.badge(`${result.failed || 0} failed`, errors.length ? 'bad' : 'plain'));
+        const errorList = errors.length ? h('div', { class: 'callout bad' },
+          h('strong', null, 'Rows needing attention'),
+          h('ul', { class: 'mb-0' }, errors.slice(0, 30).map(item => h('li', null, `Row ${item.row}: ${item.message}`))),
+          errors.length > 30 ? h('p', { class: 'small muted' }, `Showing 30 of ${errors.length} failed rows. Correct the remaining rows and re-import.`) : null) :
+          h('p', { class: 'small muted' }, 'All rows were processed successfully.');
+        importFeedback.replaceChildren(heading, counts, errorList);
+        importFeedback.hidden = false;
+        ui.toast(result.message || 'Product import completed.', errors.length ? 'bad' : 'ok');
       } catch (error) {
-        const details = error.body?.errors?.slice(0, 5).map(item => `Row ${item.row}: ${item.message}`).join(' ') || error.message;
-        ui.toast(details, 'bad');
+        const errors = error.body?.errors || [];
+        importFeedback.replaceChildren(
+          h('strong', null, 'Import could not be started'),
+          h('p', { class: 'small' }, error.body?.message || error.message),
+          errors.length ? h('ul', null, errors.slice(0, 30).map(item => h('li', null, `Row ${item.row}: ${item.message}`))) : null
+        );
+        importFeedback.hidden = false;
+        ui.toast(error.body?.message || error.message, 'bad');
+      } finally {
+        importButton.disabled = false; importButton.textContent = 'Import products';
       }
     });
 
@@ -112,6 +147,8 @@ async function optimiseProductImage(file) {
     host.append(
       h('div', { class: 'page-head' }, h('div', null, h('p', { class: 'eyebrow' }, 'Catalogue'), h('h1', null, 'Products'), h('p', null, `${data.pagination.total} product${data.pagination.total === 1 ? '' : 's'}${q.status === 'archived' ? ' archived' : ''}`)),
         h('div', { class: 'actions' }, exportButton, canManage ? [template, importButton, importFile, h('button', { class: 'btn', type: 'button', onclick: addCategory }, MM.icon('plus'), 'Add category'), h('a', { class: 'btn primary', href: '#/products/new' }, MM.icon('plus'), 'New product')] : null)),
+      importFeedback,
+      canManage ? h('p', { class: 'small muted mb' }, 'CSV import adds new products and updates existing products matched by SKU or database product ID. JSON SEO files update existing products by SKU. SEO-only files update SEO fields without replacing prices, images, stock or variants.') : null,
       h('div', { class: 'toolbar' }, h('div', { class: 'search' }, MM.icon('search'), search),
         select('categoryId', [['', 'All categories'], ...cats.categories.map(category => [category._id, category.fullName || category.name])], 'Category'),
         select('status', [['', 'Active'], ['archived', 'Archived'], ['all', 'All products']], 'Archive status'),
