@@ -61,3 +61,10 @@ The endpoint validates all rows before applying updates. It only writes SEO fiel
 Deploy the updated backend and frontend together. Confirm `STOREFRONT_BASE_URL=https://mmluxe.co.ke` is set on the backend (this is also the default). Then open the sitemap URL and verify that it returns XML and contains the active catalogue product URLs. Submit `https://api.mmluxe.co.ke/api/seo/sitemap.xml` in Google Search Console.
 
 SEO text has not yet been generated or written to live products. That happens after exporting the final catalogue and reviewing its product names, brands, categories, descriptions, images and variants.
+
+
+## Updated product import template
+
+The Admin Products page downloads a CSV template containing all product and SEO columns. The watch and perfume example rows include sample SEO slugs, titles, meta descriptions, focus keywords, multiple secondary keywords, SEO descriptions and image alt text. Replace the sample rows with real product data before importing.
+
+For `secondaryKeywords`, enter multiple phrases in one quoted CSV cell, separated by commas, semicolons, pipes or line breaks. Example: `"watch, timepiece, Curren, men's wristwatch, luxury watch"`. The importer stores up to 12 unique phrases per product.

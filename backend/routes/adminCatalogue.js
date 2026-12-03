@@ -220,8 +220,8 @@ router.get('/products/import-template.csv', requirePermission('products:manage')
     'secondaryKeywords', 'seoDescription', 'imageAltText'
   ];
   const examples = [
-    ['','', 'Example automatic watch', 'Watches', '4500', '', 'https://example.com/replace-with-watch-image.jpg', '', '', 'Replace this example with your product description.', 'Automatic movement|Stainless steel case', 'Black|Silver', 'Standard', '10', 'Example brand', 'Unisex', 'Automatic', '{"watch_type":"Automatic","case_diameter":"40","band_width":"20"}', 'true', 'false', '', '', '', '', '', '', ''],
-    ['','', 'Example perfume', 'Perfumes', '3500', '', 'https://example.com/replace-with-perfume-image.jpg', '', '', 'Replace this example with your product description.', 'Long lasting|Woody notes', '', '100ml', '10', 'Example fragrance', 'Unisex', 'Eau de parfum', '{"fragrance_type":"Eau de parfum","concentration":"15–20%","fragrance_volume":"100","scent_family":"Woody"}', 'true', 'false', '', '', '', '', '', '', '']
+    ['','', 'Example automatic watch', 'Watches', '4500', '', 'https://example.com/replace-with-watch-image.jpg', '', '', 'Replace this example with your product description.', 'Automatic movement|Stainless steel case', 'Black|Silver', 'Standard', '10', 'Example brand', 'Unisex', 'Automatic', '{"watch_type":"Automatic","case_diameter":"40","band_width":"20"}', 'true', 'false', 'example-automatic-watch', 'Example Automatic Watch | M&M Luxe House', 'Shop this automatic watch at M&M Luxe House. Replace with an accurate product-specific description.', 'automatic watch', 'watch, timepiece, wristwatch, automatic watch, stainless steel watch', 'Example automatic timepiece with a stainless steel case. Replace with accurate product details.', 'Automatic watch with stainless steel case and black dial'],
+    ['','', 'Example perfume', 'Perfumes', '3500', '', 'https://example.com/replace-with-perfume-image.jpg', '', '', 'Replace this example with your product description.', 'Long lasting|Woody notes', '', '100ml', '10', 'Example fragrance', 'Unisex', 'Eau de parfum', '{"fragrance_type":"Eau de parfum","concentration":"15–20%","fragrance_volume":"100","scent_family":"Woody"}', 'true', 'false', 'example-woody-perfume', 'Example Woody Perfume | M&M Luxe House', 'Shop this fragrance at M&M Luxe House. Replace with an accurate product-specific description.', 'woody perfume', 'perfume, fragrance, eau de parfum, woody fragrance, unisex perfume', 'Example woody fragrance. Replace with accurate scent notes and product details.', 'Example perfume bottle with woody fragrance']
   ];
   const csv = [headers, ...examples].map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   res.set('Content-Type', 'text/csv; charset=utf-8');
@@ -252,7 +252,7 @@ function importList(value) {
   const raw = String(value ?? '').trim();
   if (!raw) return [];
   if (raw.startsWith('[')) { try { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed; } catch {} }
-  return raw.split('|').map(item => item.trim()).filter(Boolean);
+  return raw.split(/[|,;\r\n]+/).map(item => item.trim()).filter(Boolean);
 }
 function importJson(value, fallback) {
   const raw = String(value ?? '').trim();

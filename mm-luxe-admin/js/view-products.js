@@ -284,6 +284,15 @@ async function optimiseProductImage(file) {
     const productType = h('input', { type: 'text', value: product.productType || product.watchType || '', maxlength: '60', placeholder: 'e.g. Analog, Eau de parfum, Handbag' });
     const gender = h('input', { type: 'text', value: product.gender || '', maxlength: '40', placeholder: 'Optional, e.g. Men, Women, Unisex' });
     const description = h('textarea', { maxlength: '2000', rows: '5', placeholder: 'Write the product description in paragraphs.', 'aria-label': 'Product description' }, product.description);
+    // SEO metadata is edited alongside the product and saved through the same
+    // product endpoint. The API already persists secondaryKeywords as an array.
+    const seoSlug = h('input', { type: 'text', value: product.slug || '', maxlength: '120', placeholder: 'Leave blank to generate from product name', autocomplete: 'off' });
+    const seoTitle = h('input', { type: 'text', value: product.seoTitle || '', maxlength: '70', placeholder: 'Search result title (70 characters max)' });
+    const metaDescription = h('textarea', { maxlength: '170', rows: '3', placeholder: 'Short search result summary (170 characters max)' }, product.metaDescription || '');
+    const focusKeyword = h('input', { type: 'text', value: product.focusKeyword || '', maxlength: '100', placeholder: 'e.g. Curren men’s watch' });
+    const secondaryKeywords = h('textarea', { maxlength: '1200', rows: '3', placeholder: 'watch, timepiece, Curren, men’s wristwatch, luxury watch' }, (Array.isArray(product.secondaryKeywords) ? product.secondaryKeywords : []).join(', '));
+    const seoDescription = h('textarea', { maxlength: '500', rows: '4', placeholder: 'Additional search-focused product description (500 characters max)' }, product.seoDescription || '');
+    const imageAltText = h('input', { type: 'text', value: product.imageAltText || '', maxlength: '180', placeholder: 'Describe the main product image for accessibility' });
     description.style.whiteSpace = 'pre-wrap';
     description.style.minHeight = '180px';
     description.style.lineHeight = '1.6';
@@ -503,7 +512,9 @@ async function optimiseProductImage(file) {
       const legacy = Object.fromEntries(attributeControls.map(({ key, control }) => [key, readAttributeValue(control)]));
       const selectedBrand = activeBrands.find(brand => brand.name.toLowerCase() === brandPicker.value.trim().toLowerCase()) || null;
       if (brandPicker.value.trim() && !selectedBrand) { error.textContent = 'Choose a brand from the brand collection.'; error.hidden = false; brandPicker.focus(); return; }
-      const body = { name: name.value, categoryId: category.value, brandId: selectedBrand?._id || null, price: price.value === '' ? NaN : Number(price.value), salePrice: salePrice.value === '' ? null : Number(salePrice.value), tag: tag.value, description: description.value, keyFeatures: keyFeatures.value.split(/\r?\n/).map(item => item.replace(/^[•▪◦*-]\s*/, '').trim()).filter(Boolean), colors: colorValues, colorImages: Object.fromEntries([...colorSelections].filter(([, item]) => item && images.includes(item)).map(([color, item]) => [color, images.indexOf(item)])), variants: variants.map(item => ({ ...(item.id ? { _id: item.id } : {}), name: item.name.trim(), price: item.price === '' ? null : Number(item.price), salePrice: item.salePrice === '' ? null : Number(item.salePrice) })), variationsEnabled: variationsEnabled.checked, defaultVariantId: defaultVariantId || null, defaultVariantName: defaultVariantName || '', brand: selectedBrand?.name || brandPicker.value.trim(), productType: legacy.watch_type || legacy.fragrance_type || legacy.product_type || '', gender: legacy.audience || '', attributes: { ...attributes, ...legacy }, available: available.checked, isNew: isNewFlag.checked };
+      const keywordList = [...new Set(secondaryKeywords.value.split(/[,;\n]+/).map(value => value.trim()).filter(Boolean).map(value => value.slice(0, 100)))];
+      if (keywordList.length > 12) { error.textContent = 'Use no more than 12 secondary keywords. Separate keywords with commas or new lines.'; error.hidden = false; secondaryKeywords.focus(); return; }
+      const body = { name: name.value, categoryId: category.value, brandId: selectedBrand?._id || null, price: price.value === '' ? NaN : Number(price.value), salePrice: salePrice.value === '' ? null : Number(salePrice.value), tag: tag.value, description: description.value, keyFeatures: keyFeatures.value.split(/\r?\n/).map(item => item.replace(/^[•▪◦*-]\s*/, '').trim()).filter(Boolean), colors: colorValues, colorImages: Object.fromEntries([...colorSelections].filter(([, item]) => item && images.includes(item)).map(([color, item]) => [color, images.indexOf(item)])), variants: variants.map(item => ({ ...(item.id ? { _id: item.id } : {}), name: item.name.trim(), price: item.price === '' ? null : Number(item.price), salePrice: item.salePrice === '' ? null : Number(item.salePrice) })), variationsEnabled: variationsEnabled.checked, defaultVariantId: defaultVariantId || null, defaultVariantName: defaultVariantName || '', brand: selectedBrand?.name || brandPicker.value.trim(), productType: legacy.watch_type || legacy.fragrance_type || legacy.product_type || '', gender: legacy.audience || '', attributes: { ...attributes, ...legacy }, available: available.checked, isNew: isNewFlag.checked, slug: seoSlug.value.trim(), seoTitle: seoTitle.value.trim(), metaDescription: metaDescription.value.trim(), focusKeyword: focusKeyword.value.trim(), secondaryKeywords: keywordList, seoDescription: seoDescription.value.trim(), imageAltText: imageAltText.value.trim() };
       body.labels = labelChecks.filter(item => item.querySelector('input').checked).map(item => item.querySelector('input').value);
       body.customLabels = customLabels;
       save.disabled = true;
@@ -544,6 +555,20 @@ async function optimiseProductImage(file) {
         h('div', { class: 'full' }, dynamicAttributes),
         h('div', { class: 'full' }, ui.field({ label: 'Key features (optional)', control: keyFeatures, hint: 'Optional. Enter one feature per line.' })),
         h('div', { class: 'full' }, ui.field({ label: 'Product description', control: description, hint: 'Use paragraphs for the product story and any longer detail.' })),
+        h('div', { class: 'full field seo-editor' },
+          h('details', { class: 'card card-pad', open: !!(product.seoTitle || product.metaDescription || product.focusKeyword || (product.secondaryKeywords || []).length || product.seoDescription || product.imageAltText) },
+            h('summary', { class: 'section-summary' }, h('strong', null, 'Search engine optimisation (SEO)'), h('span', { class: 'hint' }, 'Optional · product search title, keywords and metadata')),
+            h('div', { class: 'form-grid mt' },
+              h('div', { class: 'full' }, ui.field({ label: 'SEO URL slug', control: seoSlug, hint: 'Unique URL identifier. Leave blank to generate it from the product name.' })),
+              h('div', { class: 'full' }, ui.field({ label: 'SEO title', control: seoTitle, hint: 'Maximum 70 characters.' })),
+              h('div', { class: 'full' }, ui.field({ label: 'Meta description', control: metaDescription, hint: 'Maximum 170 characters. This may appear in search results.' })),
+              ui.field({ label: 'Focus keyword', control: focusKeyword, hint: 'Your primary search phrase.' }),
+              h('div', { class: 'full' }, ui.field({ label: 'Secondary keywords (up to 12)', control: secondaryKeywords, hint: 'Separate related terms with commas or new lines. Example: watch, timepiece, Curren, men’s wristwatch, luxury watch.' })),
+              h('div', { class: 'full' }, ui.field({ label: 'SEO description', control: seoDescription, hint: 'Additional product copy for search context. Maximum 500 characters.' })),
+              h('div', { class: 'full' }, ui.field({ label: 'Main image alt text', control: imageAltText, hint: 'Describe what is visible in the product image. Maximum 180 characters.' }))
+            )
+          )
+        ),
         h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Colours and colour photos'), colorControls, h('span', { class: 'hint' }, 'Add each colour, then choose its photo from the product images above. Customers see that product photo when they select the colour.'), colorEditor),
         h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Purchase options'), h('label', { class: 'check' }, variationsEnabled, 'Enable purchase options'), h('span', { class: 'hint' }, 'Drag to set storefront order. The radio button marks the default option; save a new option before it can be selected.'), variantRows, addVariant),
         h('div', { class: 'field' }, h('span', { class: 'label' }, 'PRODUCT LABELS'), h('div', { class: 'checks' }, labelChecks), h('div', { class: 'actions mt' }, customLabelInput, addCustomLabel), customLabelList, h('span', { class: 'hint' }, 'Select any predefined labels, or add up to eight unique custom labels (40 characters maximum).')),
