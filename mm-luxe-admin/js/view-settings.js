@@ -45,8 +45,70 @@
       h('dt', null, 'Domains'), h('dd', null, shop && shop.domains.length ? shop.domains.join(', ') : 'None')),
       h('p', { class: 'muted small mt' }, 'The shop’s name and domains are managed by a super administrator.'));
 
+    const pushStatus = h('p', { class: 'muted small', role: 'status' }, 'Checking notification status…');
+    const pushError = h('div', { class: 'callout bad mb', role: 'alert', hidden: true });
+    const enablePush = h('button', { class: 'btn primary', type: 'button' }, 'Enable on this device');
+    const disablePush = h('button', { class: 'btn secondary', type: 'button', hidden: true }, 'Disable on this device');
+    const pushCard = h('section', { class: 'card card-pad mb' },
+      h('h2', { class: 'mb' }, 'Order push notifications'),
+      h('p', { class: 'muted' }, 'Receive an alert on this phone or computer as soon as a customer places an order. Allow notifications when your browser asks. Keep this admin site installed or available in your browser.'),
+      pushStatus, pushError, h('div', { class: 'actions wrap' }, enablePush, disablePush));
+
+    const setPushError = message => { pushError.textContent = message; pushError.hidden = !message; };
+    const decodeVapidKey = value => {
+      const padding = '='.repeat((4 - value.length % 4) % 4);
+      const raw = atob((value + padding).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(raw, character => character.charCodeAt(0));
+    };
+    const refreshPushStatus = async () => {
+      try {
+        const state = await MM.api('GET', '/api/admin/push/status');
+        const registration = await navigator.serviceWorker.getRegistration('/');
+        const localSubscription = registration && await registration.pushManager.getSubscription();
+        pushStatus.textContent = `${state.devices} device${state.devices === 1 ? '' : 's'} enabled for this administrator. ${localSubscription ? 'This device is receiving order alerts.' : 'This device is not enabled yet.'}`;
+        enablePush.hidden = !!localSubscription;
+        disablePush.hidden = !localSubscription;
+      } catch (err) { pushStatus.textContent = err.message || 'Notification status is unavailable.'; }
+    };
+    enablePush.addEventListener('click', async () => {
+      enablePush.disabled = true; setPushError('');
+      try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) throw new Error('Push notifications are not supported by this browser. Try Chrome on Android or desktop.');
+        if (!window.isSecureContext) throw new Error('Push notifications require the secure HTTPS admin website.');
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') throw new Error('Notifications are blocked. Allow notifications for the admin website in your browser settings, then try again.');
+        const keyData = await MM.api('GET', '/api/admin/push/public-key');
+        const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeVapidKey(keyData.publicKey) });
+        await MM.api('POST', '/api/admin/push/subscribe', { body: { subscription: subscription.toJSON() } });
+        pushStatus.textContent = 'Enabled on this device. New orders will trigger a push alert.';
+        ui.toast('Order push notifications enabled.');
+        await refreshPushStatus();
+      } catch (err) { setPushError(err.message || 'Could not enable push notifications.'); }
+      finally { enablePush.disabled = false; }
+    });
+    disablePush.addEventListener('click', async () => {
+      disablePush.disabled = true; setPushError('');
+      try {
+        const registration = await navigator.serviceWorker.getRegistration('/');
+        const subscription = registration && await registration.pushManager.getSubscription();
+        if (subscription) {
+          await MM.api('DELETE', '/api/admin/push/subscription', { body: { endpoint: subscription.endpoint } });
+          await subscription.unsubscribe();
+        }
+        await refreshPushStatus();
+        ui.toast('Push notifications disabled on this device.');
+      } catch (err) { setPushError(err.message || 'Could not disable push notifications.'); }
+      finally { disablePush.disabled = false; }
+    });
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      pushStatus.textContent = 'This browser does not support web push. Use Chrome on Android or desktop.';
+      enablePush.disabled = true;
+    } else { void refreshPushStatus(); }
+
     return h('div', null,
       h('div', { class: 'page-head' }, h('div', null, h('p', { class: 'eyebrow' }, 'Store'), h('h1', null, 'Settings'), h('p', null, 'Settings belong to the shop you are working in.'))),
-      h('div', { class: 'split' }, form, h('div', { class: 'stack' }, shopCard)));
+      h('div', { class: 'split' }, form, h('div', { class: 'stack' }, pushCard, shopCard)));
   } });
 })();

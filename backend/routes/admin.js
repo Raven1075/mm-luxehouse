@@ -7,12 +7,52 @@ const Order = require('../models/Order');
 const Customer = require('../models/Customer');
 const Product = require('../models/Product');
 const InventoryAdjustment = require('../models/InventoryAdjustment');
+const PushSubscription = require('../models/PushSubscription');
+const { vapidConfig } = require('../services/webPush');
 const { loadSettings } = require('../services/settings');
 const { slugify, records: approvedLocations } = require('../data/deliveryLocations');
 const { requirePermission, requireRole, dataScope } = require('../middleware/adminAuth');
 const { audit } = require('../services/audit');
 
 const router = express.Router();
+
+// Browser push subscriptions are tied to the signed-in administrator, not customer accounts.
+router.get('/push/public-key', requireRole('super_admin', 'shop_admin'), (req, res) => {
+  try { res.json({ publicKey: vapidConfig().publicKey }); }
+  catch (_) { res.status(503).json({ message: 'Push notifications are not configured on the server yet.' }); }
+});
+
+router.get('/push/status', requireRole('super_admin', 'shop_admin'), async (req, res, next) => {
+  try {
+    const count = await PushSubscription.countDocuments({ adminUserId: req.adminUser._id });
+    res.json({ enabled: count > 0, devices: count });
+  } catch (error) { next(error); }
+});
+
+router.post('/push/subscribe', requireRole('super_admin', 'shop_admin'), async (req, res, next) => {
+  try {
+    const subscription = req.body && req.body.subscription;
+    const endpoint = subscription && typeof subscription.endpoint === 'string' ? subscription.endpoint : '';
+    const keys = subscription && subscription.keys;
+    if (!/^https:\/\//i.test(endpoint) || endpoint.length > 2048 || !keys || typeof keys.p256dh !== 'string' || typeof keys.auth !== 'string') {
+      return res.status(400).json({ message: 'The browser returned an invalid push subscription.' });
+    }
+    await PushSubscription.findOneAndUpdate({ endpoint }, {
+      $set: { adminUserId: req.adminUser._id, shopId: req.shopId || null, endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, userAgent: String(req.get('user-agent') || '').slice(0, 500), lastUsedAt: new Date() }
+    }, { upsert: true, new: true, setDefaultsOnInsert: true });
+    res.status(201).json({ enabled: true });
+  } catch (error) { next(error); }
+});
+
+router.delete('/push/subscription', requireRole('super_admin', 'shop_admin'), async (req, res, next) => {
+  try {
+    const endpoint = req.body && req.body.endpoint;
+    if (typeof endpoint !== 'string' || endpoint.length > 2048) return res.status(400).json({ message: 'A valid subscription endpoint is required.' });
+    await PushSubscription.deleteOne({ endpoint, adminUserId: req.adminUser._id });
+    res.json({ enabled: false });
+  } catch (error) { next(error); }
+});
+
 function scope(req) {
   return dataScope(req);
 }

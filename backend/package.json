@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.js",
     "start": "node server.js",
     "geocode:delivery-areas": "node scripts/geocode-delivery-locations.js",
-    "geocode:delivery-areas:apply": "node scripts/geocode-delivery-locations.js --apply"
+    "geocode:delivery-areas:apply": "node scripts/geocode-delivery-locations.js --apply",
+    "generate:vapid-keys": "node scripts/generate-vapid-keys.js"
   },
   "keywords": [],
   "author": "",
