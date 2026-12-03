@@ -60,6 +60,7 @@ function normaliseProducts() {
 normaliseProducts();
 const formatMoney = value => `KSh ${Number(value).toLocaleString('en-KE')}`;
 const getProductById = id => products.find(product => product.id === Number(id));
+const getProductBySlug = slug => products.find(product => String(product.slug || '').toLowerCase() === String(slug || '').toLowerCase());
 
 // Category-owned specification styling only. Gender remains product data and
 // is rendered in specifications, never as a storefront badge.
@@ -119,5 +120,5 @@ async function loadStorefrontCatalogue() {
 }
 
 // Lets the Express backend price orders from this same catalogue (no effect in the browser).
-if (typeof module !== 'undefined' && module.exports) module.exports = { products, categories, formatMoney, getProductById, productTheme, productCollectionType, normaliseThemeValue };
+if (typeof module !== 'undefined' && module.exports) module.exports = { products, categories, formatMoney, getProductById, getProductBySlug, productTheme, productCollectionType, normaliseThemeValue };
 if (typeof window !== 'undefined') loadStorefrontCatalogue();

@@ -40,7 +40,7 @@ function productCard(product) {
     return metadataKey && tagKey && (metadataKey === tagKey || metadataKey.includes(tagKey) || tagKey.includes(metadataKey));
   });
   const tagMarkup = !labelValues.length && legacyTag && !legacyMetadata ? `<span class="product-tag">${escapeHtml(legacyTag)}</span>` : '';
-  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="product.html?id=${product.id}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="product.html?id=${product.id}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div><div class="product-actions"><a href="product.html?id=${product.id}" class="card-link">View details</a>${product.available ? `<button type="button" class="quick-add" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)}" title="Add the first option to your bag">Add</button>` : ''}</div></div></article>`;
+  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="product.html?slug=${encodeURIComponent(product.slug || product.id)}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.imageAltText || product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="product.html?slug=${encodeURIComponent(product.slug || product.id)}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div><div class="product-actions"><a href="product.html?slug=${encodeURIComponent(product.slug || product.id)}" class="card-link">View details</a>${product.available ? `<button type="button" class="quick-add" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)}" title="Add the first option to your bag">Add</button>` : ''}</div></div></article>`;
 }
 
 function productSkeletons(count = 4) {
@@ -372,7 +372,7 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
   let timer, active = -1, results = [];
   const close = () => { box.hidden = true; active = -1; };
   const open = () => { if (box.children.length) box.hidden = false; };
-  const choose = product => { window.location.href = `product.html?id=${encodeURIComponent(product.id)}`; };
+  const choose = product => { window.location.href = `product.html?slug=${encodeURIComponent(product.slug || product.id)}`; };
   const draw = () => {
     if (!results.length) { box.innerHTML = '<p class="search-empty">No matching products found.</p>'; open(); return; }
     box.innerHTML = results.map((product, index) => `<button type="button" class="search-suggestion ${index === active ? 'active' : ''}" data-search-result="${index}" role="option"><img src="${escapeHtml(product.image)}" alt=""><span><strong>${escapeHtml(product.name)}</strong>${product.brand ? `<small>${escapeHtml(product.brand)}</small>` : ''}</span><b>${product.hasDiscount ? `<em>-${product.discountPercentage}%</em>` : ''}${formatMoney(product.salePrice)}</b></button>`).join(''); open();

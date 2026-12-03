@@ -1,0 +1,63 @@
+# M&M Luxe House SEO implementation
+
+## Product SEO fields
+
+The Product model now supports:
+
+- `slug` — stable, unique product URL identifier
+- `seoTitle` — search title (maximum 70 characters)
+- `metaDescription` — search snippet (maximum 170 characters)
+- `focusKeyword` — primary target phrase
+- `secondaryKeywords` — up to 12 supporting phrases
+- `seoDescription` — search-focused product description
+- `imageAltText` — descriptive main product image alternative text
+
+Existing products receive empty defaults for the new SEO fields. Existing IDs, SKUs, prices, stock, images, variants, orders and other product data are not migrated or replaced by this code change.
+
+## Export and bulk update
+
+Use the authenticated admin catalogue export:
+
+`GET /api/admin/catalogue/products/export.csv`
+
+The CSV now includes the database product ID and all SEO fields. Keep the database ID unchanged when preparing updates.
+
+Apply SEO-only updates through the authenticated endpoint:
+
+`PATCH /api/admin/catalogue/products/seo/bulk`
+
+JSON body shape:
+
+```json
+{
+  "updates": [
+    {
+      "id": "PRODUCT_MONGODB_OBJECT_ID",
+      "slug": "brand-model-colour-watch",
+      "seoTitle": "Brand Model Watch in Kenya | M&M Luxe House",
+      "metaDescription": "Shop the Brand Model watch at M&M Luxe House. Kenya-wide delivery available.",
+      "focusKeyword": "Brand Model watch Kenya",
+      "secondaryKeywords": ["men's watch Kenya", "stainless steel watch"],
+      "seoDescription": "A detailed, accurate description of this product...",
+      "imageAltText": "Brand Model watch with a stainless steel bracelet and black dial"
+    }
+  ]
+}
+```
+
+The endpoint validates all rows before applying updates. It only writes SEO fields and the slug; it does not overwrite product descriptions, images, prices, stock, variants, SKUs or order history. It rejects duplicate slugs and products outside the signed-in administrator's data scope.
+
+## Storefront SEO output
+
+- Product links use `product.html?slug=...`; legacy `?id=...` links continue to resolve.
+- Product pages set their title, meta description, canonical URL, Open Graph and Twitter metadata from the product record.
+- Product pages emit Schema.org `Product` JSON-LD with KES pricing and stock availability.
+- The backend serves a live sitemap at `https://api.mmluxe.co.ke/api/seo/sitemap.xml`.
+- `frontend/robots.txt` points crawlers to that sitemap.
+- `/share/product/:id` remains compatible with numeric product IDs and now uses SEO metadata and the canonical slug URL for social previews.
+
+## Deployment
+
+Deploy the updated backend and frontend together. Confirm `STOREFRONT_BASE_URL=https://mmluxe.co.ke` is set on the backend (this is also the default). Then open the sitemap URL and verify that it returns XML and contains the active catalogue product URLs. Submit `https://api.mmluxe.co.ke/api/seo/sitemap.xml` in Google Search Console.
+
+SEO text has not yet been generated or written to live products. That happens after exporting the final catalogue and reviewing its product names, brands, categories, descriptions, images and variants.

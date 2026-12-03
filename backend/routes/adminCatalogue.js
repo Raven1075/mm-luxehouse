@@ -127,6 +127,13 @@ function productData(body) {
   const selectedLabelNames = new Set(selectedLabels.map(label => labelText[label].toLowerCase()));
   const data = {
     name: text(body.name, 160),
+    slug: body.slug === undefined || body.slug === '' ? '' : (text(body.slug, 120) ? slugify(text(body.slug, 120)) : null),
+    seoTitle: body.seoTitle === undefined ? undefined : text(body.seoTitle, 70),
+    metaDescription: body.metaDescription === undefined ? undefined : text(body.metaDescription, 170),
+    focusKeyword: body.focusKeyword === undefined ? undefined : text(body.focusKeyword, 100),
+    secondaryKeywords: body.secondaryKeywords === undefined ? undefined : (Array.isArray(body.secondaryKeywords) && body.secondaryKeywords.length <= 12 ? [...new Set(body.secondaryKeywords.map(item => text(item, 100)))].filter(Boolean) : null),
+    seoDescription: body.seoDescription === undefined ? undefined : text(body.seoDescription, 500),
+    imageAltText: body.imageAltText === undefined ? undefined : text(body.imageAltText, 180),
     // `price` is the persisted regular/reference price. Accept regularPrice as
     // the clearer API name too, while retaining existing admin integrations.
     price: Number(body.regularPrice ?? body.price),
@@ -160,7 +167,7 @@ function productData(body) {
     (variant.price === null || (Number.isFinite(variant.price) && variant.price >= 0)) &&
     (variant.salePrice === null || (Number.isFinite(variant.salePrice) && variant.salePrice >= 0 && variant.salePrice <= (variant.price ?? data.price)))) &&
     new Set(variants.map(variant => variant.name.toLowerCase())).size === variants.length;
-  if (!data.name || !Number.isFinite(data.price) || data.price < 0 || data.salePrice !== null && (!Number.isFinite(data.salePrice) || data.salePrice < 0 || data.salePrice > data.price) || data.tag === null || images.length < 1 || images.length > 15 || images.some(image => !validImage(image)) || data.videos.length > 3 || data.videos.some(video => !validVideo(video)) || data.description === null || colors === null || !variantsValid || (data.variationsEnabled && !variants.length) || (data.defaultVariantId && !variants.some(variant => String(variant._id || '') === data.defaultVariantId)) || (data.defaultVariantName && !variants.some(variant => variant.name === data.defaultVariantName)) || data.brand === null || data.watchType === null || data.gender === null || Object.values(colorImages).some(image => !validImage(image) || !images.includes(image))) return null;
+  if (!data.name || data.slug === null || data.seoTitle === null || data.metaDescription === null || data.focusKeyword === null || data.secondaryKeywords === null || data.seoDescription === null || data.imageAltText === null || !Number.isFinite(data.price) || data.price < 0 || data.salePrice !== null && (!Number.isFinite(data.salePrice) || data.salePrice < 0 || data.salePrice > data.price) || data.tag === null || images.length < 1 || images.length > 15 || images.some(image => !validImage(image)) || data.videos.length > 3 || data.videos.some(video => !validVideo(video)) || data.description === null || colors === null || !variantsValid || (data.variationsEnabled && !variants.length) || (data.defaultVariantId && !variants.some(variant => String(variant._id || '') === data.defaultVariantId)) || (data.defaultVariantName && !variants.some(variant => variant.name === data.defaultVariantName)) || data.brand === null || data.watchType === null || data.gender === null || Object.values(colorImages).some(image => !validImage(image) || !images.includes(image))) return null;
   ['available', 'isNew'].forEach(key => { if (body[key] !== undefined) data[key] = !!body[key]; });
   if (body.stockQuantity !== undefined) {
     const stockQuantity = body.stockQuantity === null || body.stockQuantity === '' ? null : Number(body.stockQuantity);
@@ -456,11 +463,12 @@ router.get('/products/export.csv', requirePermission('products:read'), async (re
     const categoryRows = enrichCategories(await Category.find(categoryScope(req)).lean());
     const categoryPathById = new Map(categoryRows.map(category => [String(category._id), category.fullName]));
     const headers = [
-      'SKU', 'Legacy product number', 'Product name', 'Category', 'Brand', 'Audience',
+      'Database product ID', 'SKU', 'Legacy product number', 'Product name', 'Category', 'Brand', 'Audience',
       'Product type', 'Regular price', 'Sale price', 'Selling price', 'Stock quantity',
       'Available', 'Archived', 'New arrival', 'Tag', 'Labels', 'Custom labels',
       'Description', 'Key features', 'Colours', 'Variants', 'Images', 'Videos',
-      'Main image', 'Product attributes', 'Created at', 'Updated at'
+      'Main image', 'Product attributes', 'URL slug', 'SEO title', 'Meta description',
+      'Focus keyword', 'Secondary keywords', 'SEO description', 'Image alt text', 'Created at', 'Updated at'
     ];
     const rows = products.map(product => {
       const regularPrice = Number(product.price || 0);
@@ -474,14 +482,15 @@ router.get('/products/export.csv', requirePermission('products:read'), async (re
       });
       const attributes = product.attributes instanceof Map ? Object.fromEntries(product.attributes) : (product.attributes || {});
       return [
-        product.sku, product.legacyId, product.name, category, product.brandId?.name || product.brand,
+        String(product._id), product.sku, product.legacyId, product.name, category, product.brandId?.name || product.brand,
         attributes.audience || product.gender, product.productType || product.watchType,
         regularPrice, product.salePrice, salePrice, product.stockQuantity,
         product.available !== false, !!product.archived, !!product.isNew, product.tag,
         product.labels || [], product.customLabels || [], product.description,
         product.keyFeatures || [], product.colors || [], variants,
         product.images || (product.image ? [product.image] : []), product.videos || [], product.image,
-        attributes, product.createdAt, product.updatedAt
+        attributes, product.slug, product.seoTitle || '', product.metaDescription || '', product.focusKeyword || '',
+        product.secondaryKeywords || [], product.seoDescription || '', product.imageAltText || '', product.createdAt, product.updatedAt
       ];
     });
     const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
@@ -560,7 +569,7 @@ router.post('/products', requirePermission('products:manage'), async (req, res, 
     const lastProduct = await Product.findOne(scope(req)).sort({ legacyId: -1 }).lean();
     const { defaultVariantName, ...productFields } = data;
     const sku = await generateProductSku(req.shop?._id || null, category.name);
-    const product = await Product.create({ ...scope(req), ...productFields, sku, categoryId: category._id, slug: slugify(data.name), legacyId: lastProduct ? lastProduct.legacyId + 1 : 1 });
+    const product = await Product.create({ ...scope(req), ...productFields, sku, categoryId: category._id, slug: data.slug || slugify(data.name), legacyId: lastProduct ? lastProduct.legacyId + 1 : 1 });
     if (defaultVariantName) { product.defaultVariantId = product.variants.find(variant => variant.name === defaultVariantName)?._id || null; await product.save(); }
     await audit(req, 'product.created', 'Product', product._id, { name: product.name });
     const populated = await product.populate('categoryId', 'name');
@@ -594,11 +603,62 @@ router.patch('/products/:id', requirePermission('products:manage'), async (req, 
     if (data.attributes === null) return res.status(400).json({ message: 'Complete the required category attributes and choose valid options.' });
     const { defaultVariantName, ...productFields } = data;
     if (defaultVariantName && !productFields.defaultVariantId) productFields.defaultVariantId = product.variants.find(variant => variant.name === defaultVariantName)?._id || null;
-    product.set({ ...productFields, categoryId: category._id, slug: slugify(data.name) });
+    const nextSlug = req.body?.slug !== undefined ? (data.slug || slugify(data.name)) : (product.slug || slugify(data.name));
+    product.set({ ...productFields, categoryId: category._id, slug: nextSlug });
     await product.save();
     await audit(req, 'product.updated', 'Product', product._id, { name: product.name });
     const populated = await product.populate('categoryId', 'name');
     res.json({ product: { ...publicProduct(populated), _id: product._id, categoryActive: populated.categoryId?.active !== false, archived: !!product.archived, updatedAt: product.updatedAt } });
+  } catch (error) { next(error); }
+});
+
+router.patch('/products/seo/bulk', requirePermission('products:manage'), async (req, res, next) => {
+  try {
+    const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
+    if (!updates.length || updates.length > 200) return res.status(400).json({ message: 'Submit between 1 and 200 product SEO updates.' });
+    const allowed = ['slug', 'seoTitle', 'metaDescription', 'focusKeyword', 'secondaryKeywords', 'seoDescription', 'imageAltText'];
+    const errors = [], prepared = [];
+    for (let index = 0; index < updates.length; index++) {
+      const row = updates[index] || {};
+      const id = row.id || row.productId || row._id;
+      if (!id || !mongoose.isObjectIdOrHexString(String(id))) { errors.push({ row: index + 1, message: 'A valid product database ID is required.' }); continue; }
+      const fields = {};
+      for (const key of allowed) {
+        if (row[key] === undefined) continue;
+        if (key === 'secondaryKeywords') {
+          if (!Array.isArray(row[key]) || row[key].length > 12 || row[key].some(value => typeof value !== 'string' || value.length > 100)) {
+            errors.push({ row: index + 1, message: 'Secondary keywords must be an array of up to 12 phrases, each no longer than 100 characters.' });
+            continue;
+          }
+          fields[key] = [...new Set(row[key].map(value => value.trim()).filter(Boolean))];
+        } else {
+          const limits = { slug: 120, seoTitle: 70, metaDescription: 170, focusKeyword: 100, seoDescription: 500, imageAltText: 180 };
+          if (typeof row[key] !== 'string' || row[key].length > limits[key]) { errors.push({ row: index + 1, message: `${key} must be text no longer than ${limits[key]} characters.` }); continue; }
+          fields[key] = key === 'slug' ? slugify(row[key]) : row[key].trim();
+          if (key === 'slug' && !fields[key]) errors.push({ row: index + 1, message: 'URL slug cannot be blank.' });
+        }
+      }
+      if (!Object.keys(fields).length) errors.push({ row: index + 1, message: 'No SEO fields were supplied.' });
+      else prepared.push({ id: String(id), fields, row: index + 1 });
+    }
+    if (errors.length) return res.status(400).json({ message: 'No SEO updates were applied. Correct the listed rows and retry.', errors });
+    const ids = prepared.map(item => item.id);
+    const existing = await Product.find({ _id: { $in: ids }, ...scope(req) }).select('_id').lean();
+    const found = new Set(existing.map(item => String(item._id)));
+    const missing = prepared.filter(item => !found.has(item.id));
+    if (missing.length) return res.status(404).json({ message: 'Some products were not found in this administrator scope. No updates were applied.', errors: missing.map(item => ({ row: item.row, message: 'Product not found.' })) });
+    const slugOwners = new Map();
+    for (const item of prepared) if (item.fields.slug) {
+      const key = item.fields.slug.toLowerCase();
+      if (slugOwners.has(key)) return res.status(409).json({ message: `Duplicate slug in import: ${key}. No updates were applied.` });
+      slugOwners.set(key, item.id);
+      const conflict = await Product.exists({ ...scope(req), slug: key, _id: { $ne: item.id } });
+      if (conflict) return res.status(409).json({ message: `The slug "${key}" is already used by another product. No updates were applied.` });
+    }
+    const operations = prepared.map(item => ({ updateOne: { filter: { _id: item.id, ...scope(req) }, update: { $set: item.fields } } }));
+    const result = await Product.bulkWrite(operations, { ordered: true });
+    await audit(req, 'product.seo.bulk_updated', 'Product', null, { count: result.modifiedCount, productIds: ids });
+    res.json({ updated: result.modifiedCount, matched: result.matchedCount });
   } catch (error) { next(error); }
 });
 

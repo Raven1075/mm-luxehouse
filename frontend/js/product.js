@@ -76,12 +76,63 @@ function getProductDetailAction(product, selectedColor, selectedVariant) {
   return `https://api.whatsapp.com/send?phone=254790056640&text=${encodeURIComponent(details)}`;
 }
 
+function setMeta(selector, attribute, value, createName) {
+  let element = document.head.querySelector(selector);
+  if (!element) {
+    element = document.createElement('meta');
+    const selectorMatch = selector.match(/meta\[(name|property)=\"([^\"]+)\"\]/);
+    if (selectorMatch) element.setAttribute(selectorMatch[1], selectorMatch[2]);
+    else if (createName) element.setAttribute('name', createName);
+    document.head.appendChild(element);
+  }
+  element.setAttribute(attribute, value);
+}
+
+function applyProductSeo(product) {
+  const title = String(product.seoTitle || `${product.name} | M&M Luxe House Kenya`).slice(0, 70);
+  const description = String(product.metaDescription || product.seoDescription || product.description || `Shop ${product.name} at M&M Luxe House. Kenya-wide delivery available.`).replace(/\s+/g, ' ').slice(0, 170);
+  const canonicalUrl = `${window.location.origin}/product.html?slug=${encodeURIComponent(product.slug || product.id)}`;
+  const imageAlt = product.imageAltText || product.name;
+  document.title = title;
+  setMeta('meta[name="description"]', 'content', description, 'description');
+  setMeta('meta[property="og:type"]', 'content', 'product');
+  setMeta('meta[property="og:site_name"]', 'content', 'M&M Luxe House');
+  setMeta('meta[property="og:title"]', 'content', title);
+  setMeta('meta[property="og:description"]', 'content', description);
+  setMeta('meta[property="og:url"]', 'content', canonicalUrl);
+  setMeta('meta[property="og:image"]', 'content', product.image || '');
+  setMeta('meta[property="og:image:alt"]', 'content', imageAlt);
+  setMeta('meta[name="twitter:card"]', 'content', 'summary_large_image', 'twitter:card');
+  setMeta('meta[name="twitter:title"]', 'content', title, 'twitter:title');
+  setMeta('meta[name="twitter:description"]', 'content', description, 'twitter:description');
+  setMeta('meta[name="twitter:image"]', 'content', product.image || '', 'twitter:image');
+  let canonical = document.head.querySelector('link[rel="canonical"]');
+  if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+  canonical.href = canonicalUrl;
+  const existing = document.getElementById('productStructuredData');
+  if (existing) existing.remove();
+  const structuredData = {
+    '@context': 'https://schema.org', '@type': 'Product', name: product.name,
+    description: product.seoDescription || product.description || description,
+    image: Array.isArray(product.images) && product.images.length ? product.images : [product.image],
+    sku: product.sku || undefined, brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
+    category: product.category || undefined,
+    offers: { '@type': 'Offer', url: canonicalUrl, priceCurrency: 'KES', price: Number(product.salePrice ?? product.price).toFixed(2), availability: product.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', itemCondition: 'https://schema.org/NewCondition' }
+  };
+  const script = document.createElement('script');
+  script.id = 'productStructuredData'; script.type = 'application/ld+json';
+  script.textContent = JSON.stringify(structuredData).replace(/</g, '\\u003c');
+  document.head.appendChild(script);
+}
+
 function renderProductPage() {
   if (storefrontCatalogueLoading) {
     productPage.innerHTML = '<section class="product-detail product-detail-loading" aria-label="Loading product"><div class="product-detail-media"><div class="skeleton-block skeleton-image"></div></div><div class="product-detail-info"><span class="skeleton-block skeleton-line short"></span><span class="skeleton-block skeleton-line"></span><span class="skeleton-block skeleton-line medium"></span><span class="skeleton-block skeleton-line"></span></div></section>';
     return;
   }
-  const detailProduct = getProductById(new URLSearchParams(window.location.search).get('id'));
+  const params = new URLSearchParams(window.location.search);
+  const detailProduct = (typeof getProductBySlug === 'function' && getProductBySlug(params.get('slug'))) || getProductById(params.get('id'));
+  if (detailProduct) applyProductSeo(detailProduct);
   if (!detailProduct) {
     productPage.innerHTML = '<section class="not-found"><p class="eyebrow">NOT FOUND</p><h1>That piece is no longer here.</h1><a class="btn btn-primary" href="products.html">Back to the catalogue <span>→</span></a></section>';
     return;
@@ -140,7 +191,7 @@ function renderProductPage() {
     .filter((label, index, all) => all.findIndex(item => item.toLowerCase() === label.toLowerCase()) === index);
   const promotionalMarkup = productLabels.length ? `<div class="product-labels detail-product-labels" aria-label="Product labels">${productLabels.map(label => `<span class="product-label">${escapeDescription(label)}</span>`).join('')}</div>` : '';
   const optionMarkup = detailProduct.variationsEnabled ? `<div class="option-group"><div class="option-label"><span>Option</span><span id="selectedVariant">${selectedVariant?.name || 'Choose an option'}</span></div><div class="option-buttons" id="variantOptions">${detailProduct.variants.map(variant => `<button type="button" class="option-button ${selectedVariant?.id === variant.id ? 'selected' : ''}" data-variant="${variant.name}">${variant.name}${variant.salePrice !== detailProduct.salePrice ? ` · ${formatMoney(variant.salePrice)}` : ''}</button>`).join('')}</div></div>` : '';
-  productPage.innerHTML = `<div class="breadcrumbs"><a href="index.html">Home</a> / <a href="products.html">Shop</a> / ${detailProduct.category} / ${detailProduct.name}</div><section class="product-detail"><div class="product-detail-media"><div class="product-hero-frame"><img id="heroProductImage" src="${initialImage}" alt="${detailProduct.name}" fetchpriority="high" decoding="async"></div><div class="product-gallery">${images.map((image, index) => `<button type="button" class="gallery-thumb ${image === initialImage ? 'selected' : ''}" data-image-index="${index}" aria-label="View product image ${index + 1}"><img src="${image}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>${featureMarkup ? `<div class="product-media-features">${featureMarkup}</div>` : ''}</div><div class="product-detail-info"><p class="eyebrow">THE M&amp;M LUXE EDIT</p>${promotionalMarkup}<h1>${detailProduct.name}</h1>${detailProduct.sku ? `<p class="product-sku">SKU: ${escapeDescription(detailProduct.sku)}</p>` : ''}<p class="detail-price" id="detailPrice">${priceMarkup(selectedVariant || detailProduct)}</p>${attributeMarkup}${hasColourOptions ? `<div class="option-group"><div class="option-label"><span>Colour</span><span id="selectedColor">${selectedColor}</span></div><div class="option-buttons" id="colorOptions">${detailProduct.colors.map((color, index) => { const colorImage = detailProduct.colorImages?.[color]; return `<button type="button" class="option-button color-option ${index === 0 ? 'selected' : ''}" data-color="${color}">${colorImage ? `<img src="${colorImage}" alt="" loading="lazy" decoding="async">` : ''}<span>${color}</span></button>`; }).join('')}</div></div>` : ''}${optionMarkup}<div class="detail-actions">${detailProduct.available ? `<button type="button" class="btn btn-primary detail-add" id="detailAdd">Add to bag <span>↗</span></button><button type="button" class="btn btn-primary" data-buy-now>Buy now <span>↗</span></button>` : '<button type="button" class="btn btn-outline detail-add" disabled>Coming soon</button>'}<a class="btn btn-primary" data-enquire-whatsapp href="${getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, initialImage)}" target="_blank" rel="noopener">Enquire on WhatsApp <span>↗</span></a></div></div></section><section class="product-description-section"><div class="product-description-copy"><p class="eyebrow">PRODUCT DESCRIPTION</p><div class="detail-description">${formatDescription(descriptionForDisplay)}</div></div><div class="product-assurance"><div><strong>Curated quality</strong>Selected with your everyday in mind.</div><div><strong>Easy ordering</strong>Confirm your order directly on WhatsApp.</div><div><strong>Kenya-wide delivery</strong>Delivery details are confirmed with you.</div></div></section><section class="related-section"><div class="section-heading"><div><p class="eyebrow">YOU MAY ALSO LIKE</p><h2>More for <em>your edit.</em></h2></div></div><div class="product-grid">${relatedProducts.map(productCard).join('')}</div></section>`;
+  productPage.innerHTML = `<div class="breadcrumbs"><a href="index.html">Home</a> / <a href="products.html">Shop</a> / ${detailProduct.category} / ${detailProduct.name}</div><section class="product-detail"><div class="product-detail-media"><div class="product-hero-frame"><img id="heroProductImage" src="${initialImage}" alt="${escapeDescription(detailProduct.imageAltText || detailProduct.name)}" fetchpriority="high" decoding="async"></div><div class="product-gallery">${images.map((image, index) => `<button type="button" class="gallery-thumb ${image === initialImage ? 'selected' : ''}" data-image-index="${index}" aria-label="View product image ${index + 1}"><img src="${image}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>${featureMarkup ? `<div class="product-media-features">${featureMarkup}</div>` : ''}</div><div class="product-detail-info"><p class="eyebrow">THE M&amp;M LUXE EDIT</p>${promotionalMarkup}<h1>${detailProduct.name}</h1>${detailProduct.sku ? `<p class="product-sku">SKU: ${escapeDescription(detailProduct.sku)}</p>` : ''}<p class="detail-price" id="detailPrice">${priceMarkup(selectedVariant || detailProduct)}</p>${attributeMarkup}${hasColourOptions ? `<div class="option-group"><div class="option-label"><span>Colour</span><span id="selectedColor">${selectedColor}</span></div><div class="option-buttons" id="colorOptions">${detailProduct.colors.map((color, index) => { const colorImage = detailProduct.colorImages?.[color]; return `<button type="button" class="option-button color-option ${index === 0 ? 'selected' : ''}" data-color="${color}">${colorImage ? `<img src="${colorImage}" alt="" loading="lazy" decoding="async">` : ''}<span>${color}</span></button>`; }).join('')}</div></div>` : ''}${optionMarkup}<div class="detail-actions">${detailProduct.available ? `<button type="button" class="btn btn-primary detail-add" id="detailAdd">Add to bag <span>↗</span></button><button type="button" class="btn btn-primary" data-buy-now>Buy now <span>↗</span></button>` : '<button type="button" class="btn btn-outline detail-add" disabled>Coming soon</button>'}<a class="btn btn-primary" data-enquire-whatsapp href="${getProductDetailAction(detailProduct, selectedColor, selectedVariant?.name, initialImage)}" target="_blank" rel="noopener">Enquire on WhatsApp <span>↗</span></a></div></div></section><section class="product-description-section"><div class="product-description-copy"><p class="eyebrow">PRODUCT DESCRIPTION</p><div class="detail-description">${formatDescription(descriptionForDisplay)}</div></div><div class="product-assurance"><div><strong>Curated quality</strong>Selected with your everyday in mind.</div><div><strong>Easy ordering</strong>Confirm your order directly on WhatsApp.</div><div><strong>Kenya-wide delivery</strong>Delivery details are confirmed with you.</div></div></section><section class="related-section"><div class="section-heading"><div><p class="eyebrow">YOU MAY ALSO LIKE</p><h2>More for <em>your edit.</em></h2></div></div><div class="product-grid">${relatedProducts.map(productCard).join('')}</div></section>`;
   if (videos.length) {
     const videoList = document.createElement('div');
     videoList.className = 'product-videos';
@@ -192,7 +243,7 @@ function renderProductPage() {
   imageViewer.setAttribute('role', 'dialog');
   imageViewer.setAttribute('aria-modal', 'true');
   imageViewer.setAttribute('aria-label', 'Full-screen product image viewer');
-  imageViewer.innerHTML = `<button type="button" class="image-viewer-close" aria-label="Close image viewer">×</button><div class="image-viewer-stage"><img class="image-viewer-image" alt="${escapeDescription(detailProduct.name)}"></div><div class="image-viewer-arrows" aria-label="Browse product images"><button type="button" data-viewer-prev aria-label="Previous image">‹</button><button type="button" data-viewer-next aria-label="Next image">›</button></div><div class="image-viewer-controls"><button type="button" data-zoom-out aria-label="Zoom out">−</button><span data-zoom-level>100%</span><button type="button" data-zoom-in aria-label="Zoom in">+</button><button type="button" data-zoom-reset>Reset</button></div>`;
+  imageViewer.innerHTML = `<button type="button" class="image-viewer-close" aria-label="Close image viewer">×</button><div class="image-viewer-stage"><img class="image-viewer-image" alt="${escapeDescription(detailProduct.imageAltText || detailProduct.name)}"></div><div class="image-viewer-arrows" aria-label="Browse product images"><button type="button" data-viewer-prev aria-label="Previous image">‹</button><button type="button" data-viewer-next aria-label="Next image">›</button></div><div class="image-viewer-controls"><button type="button" data-zoom-out aria-label="Zoom out">−</button><span data-zoom-level>100%</span><button type="button" data-zoom-in aria-label="Zoom in">+</button><button type="button" data-zoom-reset>Reset</button></div>`;
   document.body.appendChild(imageViewer);
   const viewerImage = imageViewer.querySelector('.image-viewer-image');
   const zoomLabel = imageViewer.querySelector('[data-zoom-level]');
