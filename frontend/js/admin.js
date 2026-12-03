@@ -7,7 +7,7 @@
   const say = (text, error) => { const el = $('#adminMsg'); el.textContent = text; el.classList.toggle('error', !!error); };
 
   async function api(path, method = 'GET', body) {
-    const response = await fetch(`/api/admin${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const response = await fetch(window.MM_CONFIG.apiUrl(`/api/admin${path}`), { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.message || 'Request failed');
     return data;

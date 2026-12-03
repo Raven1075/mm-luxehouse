@@ -62,7 +62,7 @@ function getProductDetailAction(product, selectedColor, selectedVariant) {
   const option = selectedVariant ? ` and would like to know more about the ${selectedVariant}` : '';
   // The Open Graph preview endpoint lives on the Render backend, not necessarily
   // on the storefront's origin. WhatsApp's crawler must reach this exact host.
-  const shareBase = 'https://api.mmluxe.co.ke';
+  const shareBase = window.MM_CONFIG.apiBase;
   const page = `${shareBase}/share/product/${encodeURIComponent(product.id)}`;
   const details = [
     `Hello M&M Luxe House! I'm interested in ${product.name}${option}. Please confirm availability.`,

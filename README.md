@@ -1,5 +1,8 @@
 # M&M Luxe House — storefront
 malcomm
+## Production API domain
+The Cloudflare storefront loads `frontend/js/config.js` before the application scripts. In production it sends catalogue, search, GPS matching, delivery-location, and order requests to `https://api.mmluxe.co.ke`; local development automatically uses port 3000. Product image paths are also resolved against the API host. The separate Admin app uses the same API host, while its customer-facing links point to `https://mmluxe.co.ke`.
+
 ## Run it
 1. Install Node.js 18+ and MongoDB (local, or an Atlas URI).
 2. `npm install`
@@ -21,8 +24,14 @@ Administrator accounts use individual credentials and short-lived, revocable bea
 
 The former shared `ADMIN_TOKEN` admin page is no longer a supported sign-in method. The protected admin API exposes `POST /api/admin/auth/login`, `POST /api/admin/auth/logout`, and `GET /api/admin/auth/me`; authenticated administrator management lives at `/api/admin/users`.
 
-### Admin API origin allowlist
-The backend only grants browser CORS access to exact origins listed in `ADMIN_ORIGINS` (comma-separated, scheme and host only; no path and no wildcard). Set this on the Render backend to the deployed Admin static-site origin, for example `https://your-admin-site.onrender.com`. For local development, use `http://localhost:5173`. If multiple trusted Admin origins are used, list each separated by a comma. Same-origin storefront requests and non-browser clients do not require a CORS entry. An unlisted browser origin receives HTTP 403.
+### Production domains and API CORS
+- Storefront: `https://mmluxe.co.ke` (Cloudflare Pages).
+- Backend API: `https://api.mmluxe.co.ke` (custom domain attached to the existing Render web service).
+- Admin: the separately deployed static admin application. Its API base is `https://api.mmluxe.co.ke`; its storefront links use `https://mmluxe.co.ke`.
+
+Configure `api.mmluxe.co.ke` as a custom domain on the existing Render backend service, then create the DNS record at Cloudflare using the exact target Render displays. Keep the Render-generated hostname as the underlying service address only; production browser code must use `https://api.mmluxe.co.ke`.
+
+Set `STOREFRONT_BASE_URL=https://mmluxe.co.ke` on Render so product share previews use the Cloudflare storefront URL. The backend grants browser CORS access only to exact origins listed in `ADMIN_ORIGINS` (comma-separated origins, scheme and host only; no path and no wildcard). On Render, set it to include `https://mmluxe.co.ke`, `https://www.mmluxe.co.ke` if that hostname is used, and the exact deployed Admin origin (for example, `https://admin.example.com`). Keep `http://localhost:5173` only if local admin development needs it. Do not put the API hostname in this variable: it is the destination, not the browser origin. Same-origin/non-browser requests do not require a CORS entry. An unlisted browser origin receives HTTP 403.
 
 ## Catalogue migration
 Products and categories are now backed by MongoDB. Run `npm run migrate:catalogue` once with `MONGODB_URI` configured to import the approved static catalogue. The import only adds missing records; it does not overwrite database edits. Until that explicit import has completed, the existing static catalogue remains a storefront and checkout fallback.

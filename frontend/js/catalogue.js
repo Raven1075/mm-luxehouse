@@ -198,7 +198,7 @@ function safeCatalogueBrandLogoUrl(value) {
 
 async function loadBrandRecords() {
   try {
-    const response = await fetch('/api/catalogue/brands', { cache: 'no-store' });
+    const response = await fetch(window.MM_CONFIG.apiUrl('/api/catalogue/brands'), { cache: 'no-store' });
     const body = await response.json();
     brandRecords = response.ok && Array.isArray(body.brands) ? body.brands : [];
   } catch { brandRecords = []; }

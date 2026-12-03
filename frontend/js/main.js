@@ -239,7 +239,7 @@ async function loadStorefrontBrands() {
   if (storefrontBrandsLoaded) return;
   storefrontBrandsLoaded = true;
   try {
-    const response = await fetch('/api/catalogue/brands', { cache: 'no-store' });
+    const response = await fetch(window.MM_CONFIG.apiUrl('/api/catalogue/brands'), { cache: 'no-store' });
     const body = await response.json();
     storefrontBrands = response.ok && Array.isArray(body.brands) ? body.brands : [];
   } catch { storefrontBrands = []; }
@@ -380,7 +380,7 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
   const fetchResults = async () => {
     const q = input.value.trim(); if (q.length < 2) { close(); return; }
     box.hidden = false; box.innerHTML = '<p class="search-loading">Searching…</p>';
-    try { const response = await fetch(`/api/catalogue/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' }); const body = await response.json(); results = response.ok && Array.isArray(body.products) ? body.products : []; draw(); }
+    try { const response = await fetch(window.MM_CONFIG.apiUrl(`/api/catalogue/search?q=${encodeURIComponent(q)}`), { cache: 'no-store' }); const body = await response.json(); results = response.ok && Array.isArray(body.products) ? body.products : []; draw(); }
     catch { results = []; box.innerHTML = '<p class="search-empty">Search is temporarily unavailable.</p>'; }
   };
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(fetchResults, 250); });

@@ -105,7 +105,7 @@ function productTheme(product) {
 async function loadStorefrontCatalogue() {
   try {
     const homeView = !!document.querySelector('[data-home-categories]');
-    const response = await fetch(homeView ? '/api/catalogue?view=home' : '/api/catalogue');
+    const response = await fetch(window.MM_CONFIG.apiUrl(homeView ? '/api/catalogue?view=home' : '/api/catalogue'));
     const catalogue = await response.json();
     if (!response.ok || !Array.isArray(catalogue.products) || !Array.isArray(catalogue.categories)) return;
     products.splice(0, products.length, ...catalogue.products);

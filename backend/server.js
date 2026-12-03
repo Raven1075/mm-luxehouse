@@ -71,10 +71,11 @@ app.get('/share/product/:id', requireDatabase, async (req, res, next) => {
     if (!Number.isSafeInteger(legacyId) || legacyId < 1) return res.status(404).send('Product not found.');
     const product = await Product.findOne({ shopId: null, legacyId, archived: { $ne: true } }).lean();
     if (!product) return res.status(404).send('Product not found.');
-    const origin = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
-    const productUrl = `${origin}/product.html?id=${encodeURIComponent(legacyId)}`;
+    const apiOrigin = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
+    const storefrontOrigin = String(process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke').replace(/\/+$/, '');
+    const productUrl = `${storefrontOrigin}/product.html?id=${encodeURIComponent(legacyId)}`;
     const rawImage = (Array.isArray(product.images) && product.images[0]) || product.image || '';
-    const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${origin}/`).href) : `${origin}/assets/images/mm-luxe-house-logo.png`;
+    const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${apiOrigin}/`).href) : `${apiOrigin}/assets/images/mm-luxe-house-logo.png`;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
     const title = `${product.name} | M&M Luxe House`;
     const description = String(product.description || `Discover ${product.name} at M&M Luxe House.`).replace(/\s+/g, ' ').slice(0, 240);

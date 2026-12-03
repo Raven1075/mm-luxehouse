@@ -15,9 +15,10 @@ Create the first account once with the backend's `npm run bootstrap:admin`. Ther
 
 ## Deploy
 Upload the folder to any static host (Vercel, Netlify, Cloudflare Pages, S3). `vercel.json` adds security headers.
-1. Edit `js/config.js` so `apiBase` is your live API address (for example `https://api.example.com`).
-2. On the backend set `ADMIN_ORIGINS` to this app's address (for example `https://admin.example.com`) and `TRUST_PROXY` to match your host.
-3. Keep the repository **private**.
+1. The production `js/config.js` points `apiBase` to `https://api.mmluxe.co.ke` and `storefrontBase` to `https://mmluxe.co.ke`. Do not replace these with the Render-generated hostname.
+2. Attach `api.mmluxe.co.ke` as a custom domain to the existing Render backend service and add the DNS target Render provides in Cloudflare.
+3. On the backend, set `ADMIN_ORIGINS` to the exact deployed Admin origin plus the storefront origins that call the API, for example `https://mmluxe.co.ke,https://www.mmluxe.co.ke,https://admin.example.com`. Replace the admin example with the real deployed Admin origin; do not put the API domain in `ADMIN_ORIGINS`.
+4. Keep the repository **private**.
 
 ## Security notes
 - Signed in with a short-lived token held in `sessionStorage` (cleared when the tab closes or the session ends). The server checks every permission; hiding a menu item is only a convenience.

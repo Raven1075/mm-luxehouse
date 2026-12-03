@@ -190,8 +190,8 @@
       state.gps = { latitude, longitude, accuracy: Math.round(accuracy) };
       setStatus('Location found. Identifying your delivery area…');
       try {
-        const endpoint = new URL('/api/delivery/match-gps', window.location.origin);
-        const response = await fetch(endpoint.href, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(state.gps) });
+        const endpoint = new URL('/api/delivery/match-gps', window.MM_CONFIG.apiBase);
+        const response = await fetch(endpoint.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(state.gps) });
         const result = await response.json().catch(() => null);
         if (!response.ok || result?.status === 'unavailable') handleMatch(matchFallbackGps(state.gps));
         else handleMatch(result || { status: 'outside_coverage' });
@@ -283,7 +283,7 @@
     const f = form.elements;
     state.submitting = true; placeButton.disabled = true; placeButton.setAttribute('aria-busy', 'true'); placeButton.classList.add('is-processing'); placeButton.innerHTML = '<span class="order-spinner" aria-hidden="true"></span> Processing order…'; formError.hidden = true;
     try {
-      const response = await fetch('/api/orders', {
+      const response = await fetch(window.MM_CONFIG.apiUrl('/api/orders'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           items: cartChecks.map(line => ({ id: line.item.id, color: line.item.color, variant: line.item.variant, qty: line.item.qty })),
@@ -357,7 +357,7 @@
   /* ---------- Start ---------- */
   async function loadLocations() {
     try {
-      const response = await fetch('/api/delivery/locations', { cache: 'no-store' });
+      const response = await fetch(window.MM_CONFIG.apiUrl('/api/delivery/locations'), { cache: 'no-store' });
       if (!response.ok) throw new Error('unavailable');
       const payload = await response.json();
       if (!Array.isArray(payload.locations) || payload.locations.length === 0) throw new Error('No delivery locations returned');

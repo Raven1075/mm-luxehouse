@@ -16,7 +16,7 @@
 - Same-origin requests and non-browser clients do not need a CORS entry.
 - If the variable is empty, cross-origin browser Admin requests are blocked and the backend logs a warning.
 
-Before deploying the backend, set Render's `ADMIN_ORIGINS` environment variable to the exact origin of the deployed Admin static site, e.g. `https://your-admin-site.onrender.com`. Do not include a path. For local Admin development, use `http://localhost:5173`.
+Before deploying the backend, set Render's `ADMIN_ORIGINS` environment variable to the exact origin of the deployed Admin static site, e.g. `https://admin.example.com`. Do not include a path. For local Admin development, use `http://localhost:5173`.
 
 ## Validation performed
 - `node --check` passed for every JavaScript file under `backend`, `frontend/js`, and `mm-luxe-admin/js`.

@@ -77,8 +77,8 @@ async function reverseGeocode(latitude, longitude) {
         signal: controller.signal,
         headers: {
           Accept: 'application/json',
-          'User-Agent': process.env.NOMINATIM_USER_AGENT || 'MMLuxeHouseCheckout/1.0 (+https://api.mmluxe.co.ke)',
-          Referer: process.env.NOMINATIM_REFERER || 'https://api.mmluxe.co.ke/'
+          'User-Agent': process.env.NOMINATIM_USER_AGENT || 'MMLuxeHouseCheckout/1.0 (+https://mmluxe.co.ke)',
+          Referer: process.env.NOMINATIM_REFERER || 'https://mmluxe.co.ke/'
         }
       });
       if (!response.ok) throw new Error(`Reverse geocoding returned HTTP ${response.status}.`);
