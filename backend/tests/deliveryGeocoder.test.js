@@ -40,6 +40,13 @@ test('reverse-geocoded specific neighbourhood wins over a broad city name', () =
   assert.equal(result.location.fee, 400);
 });
 
+test('OSM display name can surface a known nearby estate when locality fields are incomplete', () => {
+  const result = matchAddressFromList({ road: 'Argwings Kodhek Road', __osmName: 'Kilimani', __osmDisplayName: 'Kilimani, Nairobi, Kenya', city: 'Nairobi' }, records, DEFAULT_SETTINGS);
+  assert.equal(result.status, 'ambiguous');
+  assert.equal(result.matchedBy, 'address_suggestions');
+  assert.ok(result.candidates.some(location => location.slug === 'kilimani'));
+});
+
 test('reverse geocoding never guesses an unlisted area', () => {
   const result = matchAddressFromList({ neighbourhood: 'Unlisted Estate', city: 'Nairobi' }, records, DEFAULT_SETTINGS);
   assert.equal(result.status, 'outside_coverage');

@@ -22,7 +22,8 @@ const ADDRESS_FIELDS = [
 ];
 const SPECIFIC_ADDRESS_FIELDS = [
   'neighbourhood', 'suburb', 'quarter', 'city_district', 'borough',
-  'residential', 'hamlet', 'village', 'town', 'municipality'
+  'residential', 'hamlet', 'village', 'town', 'municipality',
+  'road', 'pedestrian', 'footway', '__osmName', '__osmDisplayName'
 ];
 const GENERIC_ADDRESS_VALUES = new Set(['kenya', 'nairobi', 'nairobi county', 'kenya county']);
 
@@ -82,7 +83,7 @@ function matchAddressFromList(address, refs, settings) {
         else if (value.includes(candidateName) || candidateName.includes(value)) {
           const shorter = Math.min(value.length, candidateName.length);
           const longer = Math.max(value.length, candidateName.length);
-          score = shorter >= 4 && shorter / longer >= 0.55 ? 0.92 : 0;
+          score = shorter >= 4 && shorter / longer >= 0.45 ? 0.94 : 0;
         } else {
           score = editSimilarity(value, candidateName);
         }
@@ -162,8 +163,11 @@ async function reverseGeocode(latitude, longitude) {
       const result = await response.json();
       const address = result && result.address && typeof result.address === 'object' ? result.address : null;
       if (!address) throw new Error('Reverse geocoding returned no address.');
-      cacheSet(key, address);
-      return address;
+      // Preserve OSM's place label and full display path. Some Kenyan map records
+      // put the estate/suburb in these fields rather than address.neighbourhood.
+      const enrichedAddress = { ...address, __osmName: result.name || '', __osmDisplayName: result.display_name || '' };
+      cacheSet(key, enrichedAddress);
+      return enrichedAddress;
     } finally { clearTimeout(timeout); }
   });
   requestQueue = task.catch(() => undefined);
