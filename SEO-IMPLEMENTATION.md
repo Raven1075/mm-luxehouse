@@ -51,7 +51,9 @@ The endpoint validates all rows before applying updates. It only writes SEO fiel
 
 - Product links use `product.html?slug=...`; legacy `?id=...` links continue to resolve.
 - Product pages set their title, meta description, canonical URL, Open Graph and Twitter metadata from the product record.
-- Product pages emit Schema.org `Product` JSON-LD with KES pricing and stock availability.
+- Product pages emit Schema.org `Product` and `Offer` JSON-LD with KES pricing, product images, SKU/brand when present, live availability, and the store as seller.
+- Product pages emit `BreadcrumbList` JSON-LD; the homepage, catalogue, and product pages identify the `Organization`, physical `Store`, and `WebSite`.
+- Structured data does not invent ratings or reviews; add review markup only after genuine customer reviews are collected and displayed.
 - The backend serves a live sitemap at `https://api.mmluxe.co.ke/api/seo/sitemap.xml`.
 - `frontend/robots.txt` points crawlers to that sitemap.
 - `/share/product/:id` remains compatible with numeric product IDs and now uses SEO metadata and the canonical slug URL for social previews.
@@ -61,6 +63,8 @@ The endpoint validates all rows before applying updates. It only writes SEO fiel
 Deploy the updated backend and frontend together. Confirm `STOREFRONT_BASE_URL=https://mmluxe.co.ke` is set on the backend (this is also the default). Then open the sitemap URL and verify that it returns XML and contains the active catalogue product URLs. Submit `https://api.mmluxe.co.ke/api/seo/sitemap.xml` in Google Search Console.
 
 SEO text has not yet been generated or written to live products. That happens after exporting the final catalogue and reviewing its product names, brands, categories, descriptions, images and variants.
+
+After deployment, test a representative product URL with the [Google Rich Results Test](https://search.google.com/test/rich-results). Confirm that Google detects Product snippets and Breadcrumbs where eligible. Then use Search Console URL Inspection and request a live test. Eligibility does not guarantee that Google will display a rich result. The sitemap XML issue is a separate pre-launch item and must also be resolved before sitemap submission.
 
 
 ## Updated product import template

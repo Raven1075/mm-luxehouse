@@ -109,20 +109,62 @@ function applyProductSeo(product) {
   let canonical = document.head.querySelector('link[rel="canonical"]');
   if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
   canonical.href = canonicalUrl;
+  // Product + Offer structured data for Google's product rich-result systems.
+  // Keep values tied to the actual catalogue record; never manufacture ratings.
   const existing = document.getElementById('productStructuredData');
   if (existing) existing.remove();
-  const structuredData = {
-    '@context': 'https://schema.org', '@type': 'Product', name: product.name,
-    description: product.seoDescription || product.description || description,
-    image: Array.isArray(product.images) && product.images.length ? product.images : [product.image],
-    sku: product.sku || undefined, brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
-    category: product.category || undefined,
-    offers: { '@type': 'Offer', url: canonicalUrl, priceCurrency: 'KES', price: Number(product.salePrice ?? product.price).toFixed(2), availability: product.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', itemCondition: 'https://schema.org/NewCondition' }
+  const absoluteImage = value => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    try { return new URL(raw, window.location.origin).href; } catch { return ''; }
   };
-  const script = document.createElement('script');
-  script.id = 'productStructuredData'; script.type = 'application/ld+json';
-  script.textContent = JSON.stringify(structuredData).replace(/</g, '\\u003c');
-  document.head.appendChild(script);
+  const productImages = [...new Set((Array.isArray(product.images) ? product.images : [])
+    .concat(product.image || []).map(absoluteImage).filter(Boolean))];
+  const rawPrice = product.salePrice ?? product.price;
+  const numericPrice = Number(rawPrice);
+  const hasValidPrice = Number.isFinite(numericPrice) && numericPrice >= 0;
+  const hasStockValue = product.stockQuantity !== null && product.stockQuantity !== undefined && product.stockQuantity !== '' && Number.isFinite(Number(product.stockQuantity));
+  const inStock = product.available !== false && !(hasStockValue && Number(product.stockQuantity) <= 0);
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    '@id': `${canonicalUrl}#product`,
+    name: product.name,
+    description: product.seoDescription || product.description || description,
+    image: productImages,
+    url: canonicalUrl,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': canonicalUrl },
+    sku: product.sku || undefined,
+    brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
+    category: product.category || undefined,
+    offers: hasValidPrice ? {
+      '@type': 'Offer',
+      url: canonicalUrl,
+      priceCurrency: 'KES',
+      price: numericPrice.toFixed(2),
+      availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition',
+      seller: { '@id': 'https://mmluxe.co.ke/#organization' }
+    } : undefined
+  };
+  const productScript = document.createElement('script');
+  productScript.id = 'productStructuredData';
+  productScript.type = 'application/ld+json';
+  productScript.textContent = JSON.stringify(structuredData).replace(/</g, '\\u003c');
+  document.head.appendChild(productScript);
+
+  const oldBreadcrumbs = document.getElementById('productBreadcrumbStructuredData');
+  if (oldBreadcrumbs) oldBreadcrumbs.remove();
+  const breadcrumbItems = [
+    { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://mmluxe.co.ke/' },
+    { '@type': 'ListItem', position: 2, name: 'Shop', item: 'https://mmluxe.co.ke/products.html' }
+  ];
+  breadcrumbItems.push({ '@type': 'ListItem', position: 3, name: product.name, item: canonicalUrl });
+  const breadcrumbScript = document.createElement('script');
+  breadcrumbScript.id = 'productBreadcrumbStructuredData';
+  breadcrumbScript.type = 'application/ld+json';
+  breadcrumbScript.textContent = JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: breadcrumbItems }).replace(/</g, '\\u003c');
+  document.head.appendChild(breadcrumbScript);
 }
 
 function renderProductPage() {
