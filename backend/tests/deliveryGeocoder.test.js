@@ -40,8 +40,8 @@ test('reverse-geocoded specific neighbourhood wins over a broad city name', () =
   assert.equal(result.location.fee, 400);
 });
 
-test('OSM display name can surface a known nearby estate when locality fields are incomplete', () => {
-  const result = matchAddressFromList({ road: 'Argwings Kodhek Road', __osmName: 'Kilimani', __osmDisplayName: 'Kilimani, Nairobi, Kenya', city: 'Nairobi' }, records, DEFAULT_SETTINGS);
+test('OSM display-name components can surface a known nearby estate when locality fields are incomplete', () => {
+  const result = matchAddressFromList({ road: 'Argwings Kodhek Road', __osmDisplayName: 'Kilimani, Nairobi, Kenya', city: 'Nairobi' }, records, DEFAULT_SETTINGS);
   assert.equal(result.status, 'ambiguous');
   assert.equal(result.matchedBy, 'address_suggestions');
   assert.ok(result.candidates.some(location => location.slug === 'kilimani'));
@@ -73,6 +73,7 @@ test('reverse geocoder sends an identified, rate-limited provider request and ca
     global.fetch = async (url, options) => {
       calls += 1;
       assert.match(String(url), /reverse\?/);
+      assert.match(String(url), /zoom=18/);
       assert.equal(options.headers['User-Agent'], 'MMLuxeHouseTest/1.0');
       return { ok: true, json: async () => ({ address: { neighbourhood: 'Kilimani' } }) };
     };

@@ -23,7 +23,7 @@ const ADDRESS_FIELDS = [
 const SPECIFIC_ADDRESS_FIELDS = [
   'neighbourhood', 'suburb', 'quarter', 'city_district', 'borough',
   'residential', 'hamlet', 'village', 'town', 'municipality',
-  'road', 'pedestrian', 'footway', '__osmName', '__osmDisplayName'
+  'road', 'pedestrian', 'footway', '__osmName'
 ];
 const GENERIC_ADDRESS_VALUES = new Set(['kenya', 'nairobi', 'nairobi county', 'kenya county']);
 
@@ -73,6 +73,13 @@ function matchAddressFromList(address, refs, settings) {
   const localityValues = SPECIFIC_ADDRESS_FIELDS
     .map(field => ({ field, value: normalise(address[field]) }))
     .filter(item => item.value && !GENERIC_ADDRESS_VALUES.has(item.value));
+  // A full OSM display_name is a comma-separated address path. Compare its
+  // individual components, not the entire path, so 'Kilimani' can be found
+  // inside 'Kilimani, Nairobi, Kenya' without treating 'Nairobi' as a locality.
+  const displayParts = String(address.__osmDisplayName || '')
+    .split(',').map(part => normalise(part))
+    .filter(value => value && !GENERIC_ADDRESS_VALUES.has(value));
+  for (const value of displayParts) localityValues.push({ field: '__osmDisplayNamePart', value });
   const ranked = [];
   for (const location of locations) {
     let best = 0;
@@ -147,7 +154,7 @@ async function reverseGeocode(latitude, longitude) {
     lastRequestAt = Date.now();
     const base = String(process.env.NOMINATIM_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, '');
     const url = new URL(`${base}/reverse`);
-    url.search = new URLSearchParams({ lat: String(latitude), lon: String(longitude), format: 'jsonv2', addressdetails: '1', zoom: '16', 'accept-language': 'en' }).toString();
+    url.search = new URLSearchParams({ lat: String(latitude), lon: String(longitude), format: 'jsonv2', addressdetails: '1', zoom: '18', 'accept-language': 'en' }).toString();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
