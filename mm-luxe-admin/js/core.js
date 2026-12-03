@@ -123,14 +123,16 @@
     const url = new URL(MM.config.apiBase.replace(/\/$/, '') + path, window.location.href);
     Object.entries(options.query || {}).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value); });
     const headers = {};
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (options.rawBody !== undefined) headers['Content-Type'] = options.contentType || 'text/plain; charset=utf-8';
+    else if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     const token = MM.session.token();
     if (token && !options.anonymous) headers.Authorization = `Bearer ${token}`;
     const shopId = MM.session.shopId();
     if (token && shopId && MM.session.isSuper()) headers['X-Shop-Id'] = shopId;
     let response;
     try {
-      response = await fetch(url.toString(), { method, headers, body: options.body !== undefined ? JSON.stringify(options.body) : undefined });
+      const requestBody = options.rawBody !== undefined ? options.rawBody : (options.body !== undefined ? JSON.stringify(options.body) : undefined);
+      response = await fetch(url.toString(), { method, headers, body: requestBody });
     } catch {
       throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.');
     }
@@ -140,7 +142,10 @@
       MM.session.clear();
       if (MM.onSessionEnded) MM.onSessionEnded('Your session has ended. Please sign in again.');
     }
-    if (!response.ok) throw new ApiError(response.status, (data && data.message) || `Request failed (${response.status}).`, data);
+    if (!response.ok) {
+      const fallback = response.status === 413 ? 'The import file is too large for this request. Try the CSV file or split it into smaller batches.' : `Request failed (${response.status}).`;
+      throw new ApiError(response.status, (data && data.message) || fallback, data);
+    }
     return data;
   };
 

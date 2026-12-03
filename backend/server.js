@@ -34,7 +34,8 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   next();
 });
-app.use(express.json({ limit: '50kb' }));
+// Product SEO imports contain dozens of records; allow a bounded multi-megabyte JSON payload.
+app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 const requireDatabase = (req, res, next) => mongoose.connection.readyState === 1 ? next() : res.status(503).json({ error: 'database_unavailable', message: 'The database is temporarily unavailable. Wait for the backend to reconnect, then retry.' });
@@ -115,6 +116,7 @@ app.get('/{*splat}', (req, res) => res.sendFile(indexPath));
 app.use((error, req, res, next) => {
   if (error && error.code === 11000) return res.status(409).json({ message: 'That record already exists.' });
   if (error && error.name === 'ValidationError') return res.status(400).json({ message: error.message });
+  if (error && (error.type === 'entity.too.large' || error.status === 413)) return res.status(413).json({ message: 'The import request is larger than the server limit. Use the CSV import or split the file into smaller batches.' });
   console.error(error);
   res.status(error.status || 500).json({ message: error.status ? error.message : 'Something went wrong. Please try again.' });
 });

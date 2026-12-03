@@ -65,7 +65,7 @@ async function optimiseProductImage(file) {
           const saved = await MM.api('PATCH', '/api/admin/catalogue/products/seo/bulk', { body: { updates } });
           result = { created: 0, updated: saved.updated || 0, failed: 0, errors: [], message: `SEO import completed: ${saved.updated || 0} products updated.` };
         } else {
-          result = await MM.api('POST', '/api/admin/catalogue/products/import', { body: { csv: await file.text() } });
+          result = await MM.api('POST', '/api/admin/catalogue/products/import', { rawBody: await file.text(), contentType: 'text/csv; charset=utf-8' });
         }
         const errors = result.errors || [];
         const heading = h('div', { class: 'actions between mb' },
