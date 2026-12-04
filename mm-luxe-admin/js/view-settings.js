@@ -49,10 +49,11 @@
     const pushError = h('div', { class: 'callout bad mb', role: 'alert', hidden: true });
     const enablePush = h('button', { class: 'btn primary', type: 'button' }, 'Enable on this device');
     const disablePush = h('button', { class: 'btn secondary', type: 'button', hidden: true }, 'Disable on this device');
+    const testPush = h('button', { class: 'btn secondary', type: 'button', hidden: true }, 'Send test notification');
     const pushCard = h('section', { class: 'card card-pad mb' },
       h('h2', { class: 'mb' }, 'Order push notifications'),
       h('p', { class: 'muted' }, 'Receive an alert on this phone or computer as soon as a customer places an order. Allow notifications when your browser asks. Keep this admin site installed or available in your browser.'),
-      pushStatus, pushError, h('div', { class: 'actions wrap' }, enablePush, disablePush));
+      pushStatus, pushError, h('div', { class: 'actions wrap' }, enablePush, testPush, disablePush));
 
     const setPushError = message => { pushError.textContent = message; pushError.hidden = !message; };
     const decodeVapidKey = value => {
@@ -68,6 +69,7 @@
         pushStatus.textContent = `${state.devices} device${state.devices === 1 ? '' : 's'} enabled for this administrator. ${localSubscription ? 'This device is receiving order alerts.' : 'This device is not enabled yet.'}`;
         enablePush.hidden = !!localSubscription;
         disablePush.hidden = !localSubscription;
+        testPush.hidden = !localSubscription;
       } catch (err) { pushStatus.textContent = err.message || 'Notification status is unavailable.'; }
     };
     enablePush.addEventListener('click', async () => {
@@ -87,6 +89,16 @@
         await refreshPushStatus();
       } catch (err) { setPushError(err.message || 'Could not enable push notifications.'); }
       finally { enablePush.disabled = false; }
+    });
+    testPush.addEventListener('click', async () => {
+      testPush.disabled = true; setPushError('');
+      try {
+        const result = await MM.api('POST', '/api/admin/push/test', { body: {} });
+        pushStatus.textContent = result.message || 'Test notification sent. Check this device.';
+        ui.toast(result.message || 'Test notification sent.');
+        await refreshPushStatus();
+      } catch (err) { setPushError(err.message || 'Could not send a test notification.'); }
+      finally { testPush.disabled = false; }
     });
     disablePush.addEventListener('click', async () => {
       disablePush.disabled = true; setPushError('');

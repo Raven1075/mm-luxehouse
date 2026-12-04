@@ -25,7 +25,7 @@ function vapidToken(endpoint) {
   const { publicKey, privateKey } = vapidConfig();
   const audience = new URL(endpoint).origin;
   const header = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
-  const payload = b64u(JSON.stringify({ aud: audience, exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60, sub: process.env.VAPID_SUBJECT || 'mailto:orders@mmluxe.co.ke' }));
+  const payload = b64u(JSON.stringify({ aud: audience, exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60, sub: process.env.VAPID_SUBJECT || 'mailto:shop@mmluxe.co.ke' }));
   const unsigned = `${header}.${payload}`;
   const key = privateJwk(fromB64u(privateKey), publicKey);
   const signature = crypto.sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' });

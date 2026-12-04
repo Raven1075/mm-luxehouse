@@ -8,7 +8,7 @@ const Customer = require('../models/Customer');
 const Product = require('../models/Product');
 const InventoryAdjustment = require('../models/InventoryAdjustment');
 const PushSubscription = require('../models/PushSubscription');
-const { vapidConfig } = require('../services/webPush');
+const { vapidConfig, sendWebPush } = require('../services/webPush');
 const { loadSettings } = require('../services/settings');
 const { slugify, records: approvedLocations } = require('../data/deliveryLocations');
 const { requirePermission, requireRole, dataScope } = require('../middleware/adminAuth');
@@ -50,6 +50,37 @@ router.delete('/push/subscription', requireRole('super_admin', 'shop_admin'), as
     if (typeof endpoint !== 'string' || endpoint.length > 2048) return res.status(400).json({ message: 'A valid subscription endpoint is required.' });
     await PushSubscription.deleteOne({ endpoint, adminUserId: req.adminUser._id });
     res.json({ enabled: false });
+  } catch (error) { next(error); }
+});
+
+router.post('/push/test', requireRole('super_admin', 'shop_admin'), async (req, res, next) => {
+  try {
+    const subscriptions = await PushSubscription.find({ adminUserId: req.adminUser._id }).lean();
+    if (!subscriptions.length) return res.status(409).json({ message: 'Enable push notifications on this device first.' });
+    const payload = {
+      title: 'M&M Luxe House · Test notification',
+      body: 'Push notifications are connected on this device. New order alerts are ready.',
+      tag: 'mm-luxe-push-test',
+      url: '/#/settings'
+    };
+    const results = await Promise.all(subscriptions.map(async subscription => {
+      try {
+        const result = await sendWebPush(subscription, payload);
+        if (result.expired) {
+          await PushSubscription.deleteOne({ _id: subscription._id });
+          return 'expired';
+        }
+        await PushSubscription.updateOne({ _id: subscription._id }, { $set: { lastUsedAt: new Date() } });
+        return 'sent';
+      } catch (error) {
+        console.error(`[admin push-test] delivery failed for subscription ${subscription._id}:`, error.message);
+        return 'failed';
+      }
+    }));
+    const sent = results.filter(result => result === 'sent').length;
+    const failed = results.filter(result => result === 'failed').length;
+    const expired = results.filter(result => result === 'expired').length;
+    res.status(sent ? 200 : 502).json({ sent, failed, expired, message: sent ? 'Test notification sent.' : 'The test notification could not be delivered. Check the backend logs and VAPID configuration.' });
   } catch (error) { next(error); }
 });
 

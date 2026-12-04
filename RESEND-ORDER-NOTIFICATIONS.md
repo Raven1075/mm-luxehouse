@@ -13,8 +13,8 @@ Set these on the existing Render backend service:
 
 ```text
 RESEND_API_KEY=re_xxxxxxxxxxxxxxxxx
-RESEND_FROM_EMAIL=M&M Luxe House <orders@your-verified-domain>
-ORDER_NOTIFICATION_EMAIL=your-inbox@example.com
+RESEND_FROM_EMAIL=M&M Luxe House <shop@mmluxe.co.ke>
+ORDER_NOTIFICATION_EMAIL=shop@mmluxe.co.ke
 ```
 
 Use the actual inbox where you want to receive order alerts. `RESEND_FROM_EMAIL` must use a sending domain verified in your Resend account. Do not use a customer's address as the sender.
@@ -25,8 +25,8 @@ Use the actual inbox where you want to receive order alerts. `RESEND_FROM_EMAIL`
 2. Add a sending domain you control (for example, `mmluxe.co.ke`) and publish the exact DNS records Resend supplies in Cloudflare.
 3. Wait until Resend marks the domain as verified.
 4. Create an API key with permission to send email and add it as `RESEND_API_KEY` in Render.
-5. Set `RESEND_FROM_EMAIL` to an address on the verified domain, such as `M&M Luxe House <orders@mmluxe.co.ke>` (the mailbox itself does not necessarily need to exist for sending).
-6. Set `ORDER_NOTIFICATION_EMAIL` to the merchant's receiving inbox.
+5. Set `RESEND_FROM_EMAIL` to an address on the verified domain, such as `M&M Luxe House <shop@mmluxe.co.ke>` (the mailbox itself does not necessarily need to exist for sending).
+6. Set `ORDER_NOTIFICATION_EMAIL=shop@mmluxe.co.ke` so new-order alerts reach the store inbox.
 7. Redeploy/restart the Render service.
 
 ## Behaviour and privacy
