@@ -1,0 +1,33 @@
+{
+  "name": "mm-luxe-house",
+  "version": "1.0.0",
+  "private": true,
+  "description": "M&M Luxe House storefront and API",
+  "main": "backend/server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js",
+    "test": "node --test backend/tests/*.test.js",
+    "build:fallback": "node backend/scripts/build-fallback.js",
+    "seed": "node backend/scripts/seed.js",
+    "bootstrap:admin": "node backend/scripts/bootstrap-admin.js",
+    "migrate:catalogue": "node backend/scripts/migrate-catalogue.js",
+    "migrate:pricing": "node backend/scripts/migrate-pricing.js",
+    "backfill:customers": "node backend/scripts/backfill-customers.js",
+    "migrate:product-codes": "node backend/scripts/migrate-product-codes.js",
+    "audit:catalogue": "node backend/scripts/audit-catalogue.js",
+    "geocode:delivery-areas": "node backend/scripts/geocode-delivery-locations.js",
+    "geocode:delivery-areas:apply": "node backend/scripts/geocode-delivery-locations.js --apply",
+    "generate:vapid-keys": "node backend/scripts/generate-vapid-keys.js"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.2",
+    "redis": "^4.7.1"
+  }
+}
