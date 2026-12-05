@@ -17,7 +17,16 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = new URL(event.notification.data && event.notification.data.url || '/#/orders', self.location.origin).href;
+  const requestedUrl = event.notification.data && event.notification.data.url || '/#/orders';
+  // Only navigate within this Admin origin; notification payloads must never
+  // be able to redirect an administrator to an external site.
+  let target;
+  try {
+    const parsed = new URL(requestedUrl, self.location.origin);
+    target = (parsed.origin === self.location.origin ? parsed : new URL('/#/orders', self.location.origin)).href;
+  } catch (_) {
+    target = new URL('/#/orders', self.location.origin).href;
+  }
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {
