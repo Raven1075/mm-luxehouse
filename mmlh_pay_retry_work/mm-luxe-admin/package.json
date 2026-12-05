@@ -1,0 +1,19 @@
+{
+  "name": "mm-luxe-admin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "M&M Luxe House administration console (static, no build step)",
+  "scripts": {
+    "dev": "node scripts/serve.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.9"
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102b62">
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem("mmLuxeTheme")==="dark"?"dark":"light";}catch(_){}</script>
+  <meta name="description" content="Track your M&M Luxe House order using your order number and checkout contact details.">
+  <title>Track Your Order | M&amp;M Luxe House</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=20261201-theme-label-2">
+  <link rel="stylesheet" href="css/track-order.css?v=20261205-live-tracking-3">
+</head>
+<body class="tracking-page">
+  <header class="tracking-header">
+    <a href="index.html" aria-label="M&M Luxe House home"><img src="assets/images/mm-luxe-house-logo.png" alt="M&M Luxe House"></a>
+    <a class="tracking-home" href="index.html">Back to shop</a>
+  </header>
+  <main class="tracking-main">
+    <section class="tracking-intro">
+      <p class="eyebrow">M&amp;M LUXE HOUSE</p>
+      <h1>Track your <em>order.</em></h1>
+      <p>Enter your order number and the email address or phone number you used at checkout to see the latest update.</p>
+    </section>
+    <section class="tracking-panel" aria-labelledby="tracking-form-title">
+      <form id="trackingForm" class="tracking-form">
+        <h2 id="tracking-form-title">Order details</h2>
+        <label for="orderNumber">Order number</label>
+        <input id="orderNumber" name="orderNumber" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="MM-YYMMDD-ABCDE" required maxlength="16" aria-describedby="orderNumberHint">
+        <small id="orderNumberHint" class="tracking-field-hint">Type or paste the order number; dashes are added automatically.</small>
+        <label for="contact">Checkout email or phone number</label>
+        <input id="contact" name="contact" autocomplete="email" placeholder="Email address or phone number" required maxlength="120">
+        <button type="submit" id="trackButton">Track order <span aria-hidden="true">→</span></button>
+        <p class="tracking-privacy">Your details are used only to verify access to this order. Your order stays available in this tab for this session.</p>
+      </form>
+      <p class="tracking-error" id="trackingError" role="alert" hidden></p>
+    </section>
+    <section class="tracking-result" id="trackingResult" aria-live="polite" hidden></section>
+    <p class="tracking-refresh" id="trackingRefresh" hidden>Order status checks automatically every 5 seconds while this page is open.</p>
+    <p class="tracking-help">Need help? <a href="https://wa.me/254790056640" target="_blank" rel="noopener noreferrer">Contact us on WhatsApp</a>.</p>
+  </main>
+  <script src="js/config.js?v=20261203-branded-api-1"></script>
+  <script src="js/track-order.js?v=20261205-live-tracking-3"></script>
+</body>
+</html>
