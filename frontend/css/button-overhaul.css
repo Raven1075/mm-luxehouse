@@ -38,3 +38,124 @@
 .payment-brand-icon.mpesa-mark svg rect{fill:#fff}.payment-brand-icon.mpesa-mark svg path{fill:#16845b}
 .product-detail-info .detail-actions [data-enquire-whatsapp]{background:var(--button-green)!important;border-color:var(--button-green)!important;color:#fff!important;gap:9px}
 .product-detail-info .detail-actions [data-enquire-whatsapp]:hover{background:var(--button-green-hover)!important;border-color:var(--button-green-hover)!important;color:#fff!important;box-shadow:0 6px 15px rgba(22,132,91,.2)}
+
+/* Dark mode: keep every action monochrome, including branded payment/contact actions. */
+html[data-theme="dark"]{
+  --button-primary:#f1ece2;--button-primary-hover:#ffffff;--button-primary-pressed:#d8d2c8;
+  --button-green:#d8d3c9;--button-green-hover:#f1ece2;
+}
+html[data-theme="dark"] .btn-primary,
+html[data-theme="dark"] .quick-add{
+  background:#f1ece2!important;border-color:#f1ece2!important;color:#202224!important;
+  box-shadow:0 2px 7px rgba(0,0,0,.24)
+}
+html[data-theme="dark"] .btn-primary:hover:not(:disabled),
+html[data-theme="dark"] .quick-add:hover:not(:disabled){
+  background:#fff!important;border-color:#fff!important;color:#17191a!important;
+  box-shadow:0 7px 16px rgba(0,0,0,.32)
+}
+html[data-theme="dark"] .btn-primary:active:not(:disabled),
+html[data-theme="dark"] .quick-add:active:not(:disabled){background:#d8d2c8!important;border-color:#d8d2c8!important;color:#202224!important}
+html[data-theme="dark"] .btn-outline{background:transparent;border-color:#777b7d;color:#f1ece2}
+html[data-theme="dark"] .btn-outline:hover:not(:disabled){background:#303234;border-color:#f1ece2;color:#fff}
+html[data-theme="dark"] .btn-whatsapp,
+html[data-theme="dark"] [data-order-whatsapp],
+html[data-theme="dark"] .whatsapp-action,
+html[data-theme="dark"] .product-detail-info .detail-actions [data-enquire-whatsapp]{
+  background:#292c2e!important;border:1px solid #777b7d!important;color:#f1ece2!important;
+  box-shadow:0 2px 7px rgba(0,0,0,.2)
+}
+html[data-theme="dark"] .btn-whatsapp:hover,
+html[data-theme="dark"] [data-order-whatsapp]:hover,
+html[data-theme="dark"] .whatsapp-action:hover,
+html[data-theme="dark"] .product-detail-info .detail-actions [data-enquire-whatsapp]:hover{
+  background:#383b3d!important;border-color:#f1ece2!important;color:#fff!important;
+  box-shadow:0 6px 15px rgba(0,0,0,.3)
+}
+html[data-theme="dark"] .whatsapp-float{background:#292c2e!important;border:1px solid #777b7d!important;color:#f1ece2!important;box-shadow:0 4px 14px rgba(0,0,0,.32)}
+html[data-theme="dark"] .whatsapp-float svg{fill:#f1ece2!important;color:#f1ece2!important}
+html[data-theme="dark"] .payment-brand-icon{background:#292c2e!important;border:1px solid #777b7d;color:#f1ece2!important}
+html[data-theme="dark"] .payment-brand-icon svg,
+html[data-theme="dark"] .payment-brand-icon.mpesa-mark svg rect,
+html[data-theme="dark"] .payment-brand-icon.mpesa-mark svg path{fill:#f1ece2!important}
+
+/* Product-card action alignment: equal-height grid rows and bottom-aligned actions. */
+.product-grid{align-items:stretch;grid-auto-rows:1fr}
+.product-grid>.product-card{height:100%;min-height:0;display:flex;flex-direction:column}
+.product-grid>.product-card>.product-info{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
+.product-grid>.product-card>.product-info>.product-actions{margin-top:auto}
+
+.product-card{
+  display:flex;
+  flex-direction:column;
+  height:100%;
+  min-height:0;
+}
+.product-card .product-image{flex:0 0 auto}
+.product-card .product-info{
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  min-width:0;
+}
+.product-card .product-actions{
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:nowrap;
+  gap:8px;
+  margin-top:auto;
+}
+.product-card .product-actions .card-link{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.product-card .product-actions .quick-add{
+  flex:0 0 auto;
+  min-width:48px;
+  min-height:38px;
+  white-space:nowrap;
+}
+
+/* Dark theme override applies regardless of which primary-button utility is used. */
+html[data-theme="dark"] .btn-primary,
+html[data-theme="dark"] button.btn-primary,
+html[data-theme="dark"] a.btn-primary,
+html[data-theme="dark"] .quick-add,
+html[data-theme="dark"] .hero-buttons .btn-primary,
+html[data-theme="dark"] .detail-actions .btn-primary{
+  background:#f1ece2!important;border-color:#f1ece2!important;color:#202224!important;
+  box-shadow:0 2px 7px rgba(0,0,0,.24)!important;
+}
+html[data-theme="dark"] .btn-primary:hover:not(:disabled),
+html[data-theme="dark"] .quick-add:hover:not(:disabled){background:#fff!important;border-color:#fff!important;color:#17191a!important}
+html[data-theme="dark"] .detail-actions [data-buy-now]{
+  flex:0 1 auto!important;width:auto!important;min-width:0!important;max-width:190px!important;
+  min-height:42px!important;padding:10px 16px!important;font-size:11px!important;line-height:1.2!important;
+  gap:9px!important;align-self:flex-start!important;
+}
+.detail-actions [data-buy-now]{
+  flex:0 1 auto;width:auto;min-width:0;max-width:190px;min-height:42px;padding:10px 16px;
+  font-size:11px;line-height:1.2;gap:9px;align-self:flex-start;
+}
+.payment-brand-icon.mpesa-mark{font-size:10px;font-weight:800;letter-spacing:-.06em;white-space:nowrap}
+.payment-brand-icon.mpesa-mark svg{display:none!important}
+.payment-brand-icon.mpesa-mark::after{content:"M-PESA";font-size:9px;letter-spacing:-.04em;font-weight:800}
+html[data-theme="dark"] .payment-brand-icon.mpesa-mark{background:#292c2e!important;color:#f1ece2!important;border-color:#777b7d!important}
+html[data-theme="dark"] .payment-brand-icon.mpesa-mark::after{color:#f1ece2!important}
+@media(max-width:700px){
+  .product-grid{grid-auto-rows:1fr;align-items:stretch}
+  .product-grid>.product-card{height:100%}
+  .product-card .product-info{flex:1 1 auto}
+  .product-card .product-actions{margin-top:auto}
+  .detail-actions [data-buy-now]{max-width:190px!important;width:auto!important;align-self:flex-start!important}
+}
+/* Official M-PESA logo artwork: full brand mark in light mode, ivory monochrome in dark mode. */
+.payment-brand-icon.mpesa-mark{width:62px;height:38px;flex:0 0 62px;padding:4px 5px;background:#fff;border:1px solid #e3e6e2;border-radius:7px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.payment-brand-icon.mpesa-mark img{display:block!important;width:100%;height:auto;max-height:29px;object-fit:contain}
+.payment-brand-icon.mpesa-mark::after{content:none!important;display:none!important}
+html[data-theme="dark"] .payment-brand-icon.mpesa-mark{background:#292c2e!important;border-color:#777b7d!important}
+html[data-theme="dark"] .payment-brand-icon.mpesa-mark img{filter:brightness(0) invert(.94)}

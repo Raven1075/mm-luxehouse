@@ -14,3 +14,11 @@
 .icon-btn:hover{transform:translateY(-1px);background:var(--surface-2)}
 @media(hover:none){.btn:hover:not(:disabled),.icon-btn:hover{transform:none;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.btn,.icon-btn{transition:none!important}}
+
+/* Dark mode primary actions use ivory rather than the light-mode royal blue. */
+:root[data-theme="dark"] .btn.primary{background:#f1ece2;border-color:#f1ece2;color:#202224}
+:root[data-theme="dark"] .btn.primary:hover:not(:disabled){background:#fff;border-color:#fff;color:#17191a}
+:root[data-theme="dark"] .btn.primary:active:not(:disabled){background:#d8d2c8;border-color:#d8d2c8;color:#202224}
+
+:root[data-theme="dark"] .btn.primary,html[data-theme="dark"] .btn.primary,body[data-theme="dark"] .btn.primary{background:#f1ece2!important;border-color:#f1ece2!important;color:#202224!important}
+:root[data-theme="dark"] .btn.primary:hover:not(:disabled),html[data-theme="dark"] .btn.primary:hover:not(:disabled){background:#fff!important;border-color:#fff!important;color:#17191a!important}

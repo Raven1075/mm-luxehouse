@@ -79,7 +79,7 @@
     ];
     paymentBox.innerHTML = options.map(([id, title, text]) => {
       const enabled = allowed.includes(id);
-      return `<label class="payment-option ${state.payment === id ? 'selected' : ''} ${enabled ? '' : 'disabled'}"><input type="radio" name="payment" value="${id}" ${state.payment === id ? 'checked' : ''} ${enabled ? '' : 'disabled'}>${id === 'paystack' ? '<span class="payment-brand-icon mpesa-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="7"/><path d="M8 23V9h3.2l4.8 7.1L20.8 9H24v14h-3.2v-8.5L16 21l-4.8-6.5V23z"/></svg></span>' : ''}<span><strong>${title}</strong><small>${esc(enabled ? text : podReason)}</small></span></label>`;
+      return `<label class="payment-option ${state.payment === id ? 'selected' : ''} ${enabled ? '' : 'disabled'}"><input type="radio" name="payment" value="${id}" ${state.payment === id ? 'checked' : ''} ${enabled ? '' : 'disabled'}>${id === 'paystack' ? '<span class="payment-brand-icon mpesa-mark"><img src="assets/images/mpesa-logo.svg" alt="M-PESA" width="54" height="29"></span>' : ''}<span><strong>${title}</strong><small>${esc(enabled ? text : podReason)}</small></span></label>`;
     }).join('');
     paymentNote.textContent = !loc ? 'Choose a listed delivery area to confirm the delivery fee and enable online M-Pesa. For unlisted areas, contact us to confirm delivery.'
       : loc.fee === null ? 'We must confirm the delivery fee before requesting an M-Pesa payment.'
