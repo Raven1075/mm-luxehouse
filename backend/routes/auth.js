@@ -6,9 +6,17 @@ const { requireAdmin } = require('../middleware/adminAuth');
 const { audit } = require('../services/audit');
 
 const router = express.Router();
-const { createRateLimiter } = require('../middleware/rateLimit');
+const attempts = new Map();
 const SESSION_HOURS = 12;
-const loginLimiter = createRateLimiter({ key: 'admin-login', limit: 8, windowSeconds: 900, message: 'Too many sign-in attempts. Please wait 15 minutes and try again.' });
+
+function loginLimiter(req, res, next) {
+  const now = Date.now();
+  const recent = (attempts.get(req.ip) || []).filter(time => now - time < 15 * 60 * 1000);
+  if (recent.length >= 8) return res.status(429).json({ message: 'Too many sign-in attempts. Please wait 15 minutes and try again.' });
+  recent.push(now);
+  attempts.set(req.ip, recent);
+  next();
+}
 
 router.post('/login', loginLimiter, async (req, res, next) => {
   try {

@@ -89,6 +89,12 @@ router.patch('/:id', requirePermission('orders:manage'), async (req, res, next) 
     const changed = {};
     if (body.expectedStatus !== undefined && body.expectedStatus !== order.status) return res.status(409).json({ message: 'This order changed. Refresh and try again.' });
     if (body.status !== undefined) {
+      if (body.status === 'cancelled' && order.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(order.payment.status)) {
+        return res.status(409).json({ message: 'Verify or wait for the pending M-Pesa transaction before cancelling this order.' });
+      }
+      if (order.payment?.method === 'paystack' && order.payment.status !== 'paid' && ['processing', 'dispatched', 'delivered'].includes(body.status)) {
+        return res.status(409).json({ message: 'This order cannot be fulfilled until Paystack confirms the M-Pesa payment.' });
+      }
       if (!STATUSES.includes(body.status) || !canTransition(order.status, body.status)) return res.status(400).json({ message: 'That order status transition is not allowed.' });
       if (body.status !== order.status) {
         changed.status = { from: order.status, to: body.status };
@@ -98,7 +104,13 @@ router.patch('/:id', requirePermission('orders:manage'), async (req, res, next) 
     }
     if (body.paymentStatus !== undefined) {
       if (!PAYMENT_STATUSES.includes(body.paymentStatus)) return res.status(400).json({ message: 'That payment status is not valid.' });
+      if (order.payment?.method === 'paystack' && body.paymentStatus !== order.payment.status) {
+        return res.status(409).json({ message: 'Paystack payment statuses are controlled by verified provider notifications and cannot be edited manually.' });
+      }
       if (order.status === 'cancelled' && body.paymentStatus === 'paid') return res.status(409).json({ message: 'A cancelled order cannot be marked as paid.' });
+      if (body.paymentStatus === 'paid' && order.payment.method === 'paystack' && order.payment.status !== 'paid') {
+        return res.status(409).json({ message: 'Paystack payments can only be marked paid after a verified provider confirmation.' });
+      }
       if (body.paymentStatus === 'paid' && order.payment.status !== 'paid' && order.payment.method === 'mpesa') {
         const reference = typeof body.paymentReference === 'string' ? body.paymentReference.trim() : '';
         if (reference && !/^[a-z0-9]{6,20}$/i.test(reference)) return res.status(400).json({ message: 'Enter a valid 6 to 20 character payment reference.' });

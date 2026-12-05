@@ -97,13 +97,19 @@ function buildOrder(body, ctx) {
   const paymentMethod = b.paymentMethod;
   if (!allowed.includes(paymentMethod)) {
     errors.payment = paymentMethod === 'pod'
-      ? 'Payment on delivery isn’t available for this destination. Please pay by M-Pesa.'
+      ? 'Payment on delivery isn’t available for this destination. Please pay online by M-Pesa.'
       : 'Choose a payment method.';
+  }
+  if (paymentMethod === 'paystack' && feePending) {
+    errors.payment = 'Choose a listed delivery area so we can confirm the full delivery fee before requesting payment.';
   }
 
   if (Object.keys(errors).length) return { errors };
 
   const total = subtotal + deliveryFee;
+  if (paymentMethod === 'paystack' && total < 3) errors.payment = 'Paystack M-Pesa payments must be at least KSh 3.';
+  if (paymentMethod === 'paystack' && total > 150000) errors.payment = 'Paystack M-Pesa payments cannot exceed KSh 150,000 per transaction.';
+  if (Object.keys(errors).length) return { errors };
   const expected = Number(b.expectedTotal);
   if (b.expectedTotal !== undefined && Number.isFinite(expected) && expected !== total) {
     return { priceChanged: true, quote: { subtotal, deliveryFee, feePending, total } };
@@ -120,7 +126,7 @@ function buildOrder(body, ctx) {
       },
       total,
       legalAcceptance: { termsVersion: '2026-11-19', privacyVersion: '2026-11-19', acceptedAt: new Date() },
-      payment: { method: paymentMethod, status: paymentMethod === 'pod' ? 'pay_on_delivery' : feePending ? 'awaiting_delivery_confirmation' : 'pending',  }
+      payment: { method: paymentMethod, status: paymentMethod === 'pod' ? 'pay_on_delivery' : feePending ? 'awaiting_delivery_confirmation' : 'pending', currency: 'KES' }
     }
   };
 }

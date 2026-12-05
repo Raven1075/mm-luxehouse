@@ -17,9 +17,9 @@ function publicLocation(loc, settings) {
   };
 }
 
-// Payment methods allowed for a (public) location. No location = delivery unconfirmed = M-Pesa only.
+// Payment methods allowed for a (public) location. Online M-Pesa is processed by Paystack.
 function allowedPayments(loc) {
-  const methods = ['mpesa'];
+  const methods = loc && typeof loc.fee === 'number' ? ['paystack'] : [];
   if (loc && loc.deliveryType === 'nairobi_direct' && loc.paymentOnDelivery) methods.unshift('pod');
   return methods;
 }

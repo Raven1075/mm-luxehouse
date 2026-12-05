@@ -26,26 +26,27 @@ test('zone fees follow the approved list', () => {
 test('excluded places never get a Nairobi fee and cannot pay on delivery', () => {
   ['Gatundu', 'Mavoko', 'Ndenderu'].forEach(name => {
     const loc = locations.get(by(name).slug);
-    assert.strictEqual(loc.fee, null); assert.strictEqual(loc.deliveryType, 'manual_review'); assert.deepStrictEqual(allowedPayments(loc), ['mpesa']);
+    assert.strictEqual(loc.fee, null); assert.strictEqual(loc.deliveryType, 'manual_review'); assert.deepStrictEqual(allowedPayments(loc), []);
   });
 });
 
 test('parcel destinations: 135 towns, courier only, M-Pesa in advance, KSh 300 courier fee', () => {
   const parcel = records.filter(r => r.zone === 'parcel');
   assert.strictEqual(parcel.length, 135);
-  parcel.forEach(r => { assert.strictEqual(r.deliveryType, 'parcel'); assert.strictEqual(resolveFee(r, settings), 300); assert.deepStrictEqual(allowedPayments(publicLocation(r, settings)), ['mpesa']); });
+  parcel.forEach(r => { assert.strictEqual(r.deliveryType, 'parcel'); assert.strictEqual(resolveFee(r, settings), 300); assert.deepStrictEqual(allowedPayments(publicLocation(r, settings)), ['paystack']); });
   assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: 800 }), 800);
   assert.strictEqual(resolveFee(by('Mombasa'), { ...settings, parcelFee: null }), null);
 });
 
 test('Nairobi direct zones allow pay on delivery and M-Pesa', () => {
-  assert.deepStrictEqual(allowedPayments(locations.get(by('Kilimani').slug)), ['pod', 'mpesa']);
+  assert.deepStrictEqual(allowedPayments(locations.get(by('Kilimani').slug)), ['pod', 'paystack']);
 });
 
-test('Paystack is not offered for new checkouts', () => {
+test('Paystack M-Pesa is offered only when the delivery fee is known', () => {
   const parcel = locations.get(by('Mombasa').slug);
-  assert.deepStrictEqual(allowedPayments(parcel), ['mpesa']);
-  assert.ok(!allowedPayments(locations.get(by('Kilimani').slug)).includes('paystack'));
+  assert.deepStrictEqual(allowedPayments(parcel), ['paystack']);
+  assert.ok(allowedPayments(locations.get(by('Kilimani').slug)).includes('paystack'));
+  assert.deepStrictEqual(allowedPayments(null), []);
 });
 
 test('phone normalisation', () => {
@@ -62,9 +63,12 @@ const base = (over = {}) => ({
 });
 const ctx = { catalogue, locations, gpsMatch: null };
 
-test('new orders reject Paystack as a payment method', () => {
+test('new orders accept Paystack M-Pesa for a known delivery area', () => {
   const result = buildOrder(base({ paymentMethod: 'paystack' }), ctx);
-  assert.ok(result.errors && result.errors.payment);
+  assert.ok(!result.errors, JSON.stringify(result.errors));
+  assert.strictEqual(result.draft.payment.method, 'paystack');
+  assert.strictEqual(result.draft.payment.status, 'pending');
+  assert.strictEqual(result.draft.customer.email, '');
 });
 
 test('sale price is the server-side transaction price and discount is derived', () => {
@@ -108,14 +112,22 @@ test('pay on delivery is refused for parcel and for unmatched locations', () => 
 });
 
 test('parcel order is charged the KSh 300 courier fee and needs advance M-Pesa', () => {
-  const { draft } = buildOrder(base({ paymentMethod: 'mpesa', delivery: { locationId: 'mombasa', estate: 'Nyali', street: 'Links Rd' } }), ctx);
+  const { draft } = buildOrder(base({ paymentMethod: 'paystack', delivery: { locationId: 'mombasa', estate: 'Nyali', street: 'Links Rd' } }), ctx);
   assert.strictEqual(draft.delivery.method, 'parcel'); assert.strictEqual(draft.delivery.feePending, false); assert.strictEqual(draft.delivery.fee, 300);
   assert.strictEqual(draft.total, 9300); assert.strictEqual(draft.payment.status, 'pending');
 });
 
-test('unlisted address is accepted for manual confirmation without a fee', () => {
-  const { draft } = buildOrder(base({ paymentMethod: 'mpesa', delivery: { locationId: null, estate: 'Somewhere', street: 'Plot 4' } }), ctx);
-  assert.strictEqual(draft.delivery.method, 'manual_review'); assert.strictEqual(draft.delivery.source, 'manual'); assert.strictEqual(draft.delivery.feePending, true);
+test('Paystack payment is blocked until an unlisted delivery fee is confirmed', () => {
+  const result = buildOrder(base({ paymentMethod: 'paystack', delivery: { locationId: null, estate: 'Somewhere', street: 'Plot 4' } }), ctx);
+  assert.ok(result.errors && result.errors.payment);
+});
+
+test('Paystack enforces the provider KES minimum and maximum transaction limits', () => {
+  const fakeCatalogue = price => ({ getProductById: id => id === 97 ? { id: 97, name: 'Test item', category: 'Test', available: true, colors: ['Default'], variationsEnabled: false, price, salePrice: price } : null });
+  const tooSmall = buildOrder(base({ items: [{ id: 97, color: 'Default', qty: 1 }], delivery: { locationId: 'nairobi-cbd', source: 'search' }, paymentMethod: 'paystack' }), { ...ctx, catalogue: fakeCatalogue(2) });
+  assert.match(tooSmall.errors.payment, /at least KSh 3/);
+  const tooLarge = buildOrder(base({ items: [{ id: 97, color: 'Default', qty: 1 }], delivery: { locationId: 'nairobi-cbd', source: 'search' }, paymentMethod: 'paystack' }), { ...ctx, catalogue: fakeCatalogue(150001) });
+  assert.match(tooLarge.errors.payment, /cannot exceed KSh 150,000/);
 });
 
 test('bad input is rejected', () => {

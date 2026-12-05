@@ -13,12 +13,28 @@ const { invalidateStorefrontCatalogue } = require('../services/cache');
 const { sendOrderNotifications } = require('../services/orderNotifications');
 const { sendOrderPushNotifications } = require('../services/orderPushNotifications');
 const { normalizeOrderNumber } = require('../services/orderTracking');
+const paystack = require('../services/paystack');
 
 const router = express.Router();
-const { createRateLimiter } = require('../middleware/rateLimit');
 
-const createOrderLimiter = createRateLimiter({ key: 'order-create', limit: 12, windowSeconds: 600, message: 'Too many order attempts. Please wait a few minutes and try again.' });
-const trackingLimiter = createRateLimiter({ key: 'order-track', limit: 30, windowSeconds: 600, message: 'Too many tracking attempts. Please wait a few minutes and try again.' });
+// Keep order creation tightly rate-limited. Tracking has its own slightly
+// higher allowance so automatic status refreshes do not block checkout.
+const hits = new Map();
+const trackingHits = new Map();
+function createOrderLimiter(req, res, next) {
+  const now = Date.now();
+  const recent = (hits.get(req.ip) || []).filter(time => now - time < 600000);
+  if (recent.length >= 12) return res.status(429).json({ error: 'too_many_requests', message: 'Too many attempts. Please wait a few minutes and try again.' });
+  recent.push(now); hits.set(req.ip, recent);
+  next();
+}
+function trackingLimiter(req, res, next) {
+  const now = Date.now();
+  const recent = (trackingHits.get(req.ip) || []).filter(time => now - time < 600000);
+  if (recent.length >= 600) return res.status(429).json({ error: 'too_many_requests', message: 'Too many tracking refreshes. Please wait a few minutes and try again.' });
+  recent.push(now); trackingHits.set(req.ip, recent);
+  next();
+}
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 function newOrderNumber() {
@@ -88,7 +104,95 @@ router.post('/track', trackingLimiter, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/payment-config', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ mpesaOnlineEnabled: paystack.isConfigured() });
+});
+
+async function applyVerifiedPaystackTransaction(order, transaction) {
+  if (!order || !transaction) return { updated: false, reason: 'missing_order_or_transaction' };
+  const reference = String(transaction.reference || '');
+  if (!reference || reference !== String(order.payment?.reference || '')) return { updated: false, reason: 'reference_mismatch' };
+  if (Number(transaction.amount) !== Math.round(Number(order.total) * 100) || transaction.currency !== 'KES') {
+    console.error(`[paystack] amount/currency mismatch for order ${order.orderNumber}`);
+    return { updated: false, reason: 'amount_or_currency_mismatch' };
+  }
+  if (transaction.channel !== 'mobile_money') {
+    console.error(`[paystack] unexpected channel for order ${order.orderNumber}: ${transaction.channel}`);
+    return { updated: false, reason: 'unexpected_channel' };
+  }
+
+  if (transaction.status === 'success') {
+    const result = await Order.updateOne(
+      { _id: order._id, 'payment.method': 'paystack', 'payment.status': { $in: ['pending', 'awaiting_delivery_confirmation'] }, 'payment.reference': reference },
+      { $set: { 'payment.status': 'paid', 'payment.channel': 'mobile_money', 'payment.paidAt': transaction.paid_at ? new Date(transaction.paid_at) : new Date(), 'payment.failureReason': '' } }
+    );
+    return { updated: result.modifiedCount === 1, status: 'paid' };
+  }
+
+  if (['failed', 'abandoned', 'reversed'].includes(String(transaction.status || '').toLowerCase())) {
+    const result = await Order.updateOne(
+      { _id: order._id, 'payment.method': 'paystack', 'payment.status': { $in: ['pending', 'awaiting_delivery_confirmation'] }, 'payment.reference': reference },
+      { $set: { 'payment.status': 'failed', 'payment.failureReason': String(transaction.gateway_response || transaction.message || 'M-Pesa payment was not completed.').slice(0, 300) } }
+    );
+    if (result.modifiedCount === 1) await releaseInventory((order.items || []).map(item => ({ legacyId: item.productId, quantity: Number(item.qty) || 0 })));
+    return { updated: result.modifiedCount === 1, status: 'failed' };
+  }
+  return { updated: false, status: 'pending' };
+}
+
+router.post('/webhooks/paystack', async (req, res) => {
+  if (!paystack.verifyWebhookSignature(req.rawBody, req.get('x-paystack-signature'))) {
+    return res.status(401).json({ message: 'Invalid webhook signature.' });
+  }
+  const event = req.body || {};
+  if (event.event !== 'charge.success' && event.event !== 'charge.failed') return res.status(200).json({ received: true });
+  const reference = String(event.data?.reference || '');
+  if (!reference) return res.status(400).json({ message: 'Missing transaction reference.' });
+  try {
+    const order = await Order.findOne({ 'payment.method': 'paystack', 'payment.reference': reference });
+    if (!order) return res.status(500).json({ message: 'Order reference not available yet. Retry webhook.' });
+    // Never trust the event body alone. Re-query Paystack before changing order state.
+    const transaction = await paystack.verifyTransaction(reference);
+    const result = await applyVerifiedPaystackTransaction(order, transaction);
+    if (result.reason) return res.status(400).json({ message: 'Transaction did not match the order.' });
+    return res.status(200).json({ received: true, paymentStatus: result.status || 'pending' });
+  } catch (error) {
+    console.error('[paystack] webhook processing failed:', error.message);
+    return res.status(500).json({ message: 'Webhook processing failed. Please retry.' });
+  }
+});
+
+router.get('/payment-status/:orderNumber', trackingLimiter, async (req, res, next) => {
+  try {
+    const orderNumber = normalizeOrderNumber(req.params.orderNumber);
+    const phone = normalizePhone(req.query.phone);
+    if (!orderNumber || !phone) return res.status(400).json({ message: 'Valid order number and checkout phone are required.' });
+    let order = await Order.findOne({ orderNumber }).select('orderNumber customer.phone total payment status').lean();
+    if (!order || normalizePhone(order.customer?.phone) !== phone || order.payment?.method !== 'paystack') {
+      return res.status(404).json({ message: 'Payment status could not be found for those details.' });
+    }
+    if (order.payment.status === 'pending' && order.payment.reference && order.payment.initiatedAt && Date.now() - new Date(order.payment.initiatedAt).getTime() >= 180000) {
+      const lastVerified = order.payment.lastVerifiedAt ? new Date(order.payment.lastVerifiedAt).getTime() : 0;
+      if (Date.now() - lastVerified >= 30000) {
+        await Order.updateOne({ _id: order._id, 'payment.status': 'pending' }, { $set: { 'payment.lastVerifiedAt': new Date() } });
+        try {
+          const transaction = await paystack.verifyTransaction(order.payment.reference);
+          await applyVerifiedPaystackTransaction(order, transaction);
+          order = await Order.findById(order._id).select('orderNumber customer.phone total payment status').lean();
+        } catch (error) {
+          console.warn('[paystack] delayed payment verification failed:', error.message);
+        }
+      }
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ orderNumber: order.orderNumber, paymentStatus: order.payment.status, orderStatus: order.status });
+  } catch (error) { next(error); }
+});
+
 router.post('/', createOrderLimiter, async (req, res, next) => {
+  let reserved = [];
+  let createdOrder = null;
   try {
     const [rows, settings, catalogue] = await Promise.all([DeliveryLocation.find({ active: true }).lean(), loadSettings(), loadStorefrontCatalogue()]);
     const locations = new Map(rows.map(row => [row.slug, publicLocation(row, settings)]));
@@ -101,37 +205,87 @@ router.post('/', createOrderLimiter, async (req, res, next) => {
     const result = buildOrder(req.body, { catalogue, locations, gpsMatch });
     if (result.errors) return res.status(400).json({ error: 'invalid_order', errors: result.errors });
     if (result.priceChanged) return res.status(409).json({ error: 'price_changed', message: 'Prices or the delivery fee changed. Please review your order total.', quote: result.quote });
+    if (result.draft.payment.method === 'paystack' && !paystack.isConfigured()) {
+      return res.status(503).json({ message: 'Online M-Pesa payments are temporarily unavailable. Please try again later.' });
+    }
 
     const customer = await findOrCreateCustomer(result.draft.customer);
-    const reserved = await reserveInventory(result.draft.items);
+    reserved = await reserveInventory(result.draft.items);
     if (reserved === false) return res.status(409).json({ error: 'out_of_stock', message: 'One or more items just sold out. Please review your bag.' });
-    let orderCreated = false;
-    try {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-          const orderNumber = newOrderNumber();
-          const draft = { ...result.draft, customerId: customer._id, orderNumber };
-          const order = await Order.create(draft);
-          orderCreated = true;
-          await invalidateStorefrontCatalogue();
-          await recordCustomerOrder(customer._id, order.total);
-          // Email failures must never roll back or hide a successfully-created order.
-          sendOrderNotifications(order.toObject()).catch(error => console.error('[order-email] notification processing failed:', error.message));
-          sendOrderPushNotifications(order.toObject()).catch(error => console.error('[order-push] notification processing failed:', error.message));
-          const { _id, __v, ...plain } = order.toObject();
-          return res.status(201).json({
-            order: plain,
-          });
-        } catch (error) {
-          if (error.code !== 11000) throw error;
-        }
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const orderNumber = newOrderNumber();
+        const draft = { ...result.draft, customerId: customer._id, orderNumber };
+        if (draft.payment.method === 'paystack') draft.payment.initiatedAt = new Date();
+        createdOrder = await Order.create(draft);
+        break;
+      } catch (error) {
+        if (error.code !== 11000) throw error;
       }
-      throw new Error('Could not allocate an order number');
-    } catch (error) {
-      if (!orderCreated) await releaseInventory(reserved);
-      throw error;
     }
-  } catch (error) { next(error); }
+    if (!createdOrder) throw new Error('Could not allocate an order number');
+
+    await invalidateStorefrontCatalogue();
+    await recordCustomerOrder(customer._id, createdOrder.total).catch(error => console.error('[customer] order statistics update failed:', error.message));
+    sendOrderNotifications(createdOrder.toObject()).catch(error => console.error('[order-email] notification processing failed:', error.message));
+    sendOrderPushNotifications(createdOrder.toObject()).catch(error => console.error('[order-push] notification processing failed:', error.message));
+
+    let paymentInstruction = null;
+    if (createdOrder.payment.method === 'paystack') {
+      let chargeRequestStarted = false;
+      try {
+        // Persist our own reference before the network call so a timeout can
+        // still be reconciled by webhook or Verify Transaction.
+        const expectedReference = `mmlh-${createdOrder.orderNumber.toLowerCase()}`;
+        createdOrder.payment.reference = expectedReference;
+        createdOrder.payment.channel = 'mobile_money';
+        await createdOrder.save();
+        chargeRequestStarted = true;
+        const charge = await paystack.initiateMpesaCharge({
+          amountKes: createdOrder.total,
+          phone: createdOrder.customer.phone,
+          email: createdOrder.customer.email,
+          orderNumber: createdOrder.orderNumber,
+          reference: expectedReference
+        });
+        if (charge.reference !== expectedReference) throw new Error('Paystack returned a different transaction reference.');
+        createdOrder.payment.reference = charge.reference;
+        createdOrder.payment.channel = 'mobile_money';
+        await createdOrder.save();
+        paymentInstruction = charge.displayText;
+        if (['failed', 'timeout'].includes(charge.status.toLowerCase())) {
+          createdOrder.payment.status = 'failed';
+          createdOrder.payment.failureReason = charge.displayText.slice(0, 300);
+          await createdOrder.save();
+          await releaseInventory(reserved);
+        } else if (charge.status.toLowerCase() === 'success') {
+          const transaction = await paystack.verifyTransaction(charge.reference);
+          await applyVerifiedPaystackTransaction(createdOrder, transaction);
+          createdOrder = await Order.findById(createdOrder._id);
+        }
+      } catch (error) {
+        if (error.providerRejected || !chargeRequestStarted) {
+          createdOrder.payment.status = 'failed';
+          createdOrder.payment.failureReason = error.message.slice(0, 300);
+          await createdOrder.save();
+          await releaseInventory(reserved);
+          return res.status(502).json({ message: 'Paystack could not start the M-Pesa request. No payment has been confirmed. Please try again.' });
+        }
+        // A network timeout can happen after the provider has accepted a charge.
+        // Keep the order pending and stock reserved; never risk a duplicate charge.
+        console.error('[paystack] charge outcome uncertain:', error.message);
+        paymentInstruction = 'We could not confirm whether the M-Pesa prompt was sent. Check your phone before trying again. Keep your order number and contact support if no prompt arrives.';
+      }
+    }
+
+    const plain = createdOrder.toObject();
+    if (plain.payment) delete plain.payment.reference;
+    return res.status(201).json({ order: plain, ...(paymentInstruction ? { paymentInstruction } : {}) });
+  } catch (error) {
+    if (!createdOrder && Array.isArray(reserved) && reserved.length) await releaseInventory(reserved).catch(() => {});
+    next(error);
+  }
 });
 
 module.exports = router;

@@ -119,3 +119,7 @@ The admin Content Security Policy is delivered as an HTTP response header by Ver
 
 - Reduced desktop collection and hero CTA buttons to a more balanced size while retaining high contrast, clear hierarchy, and hover feedback.
 - Updated the storefront stylesheet version token to refresh browser/CDN caches.
+
+## Paystack M-Pesa checkout
+
+The storefront supports Paystack M-Pesa STK Push for known delivery areas with a confirmed fee. Configure the backend environment and webhook using [PAYSTACK-MPESA-SETUP.md](PAYSTACK-MPESA-SETUP.md). Keep `PAYSTACK_ENABLED=false` until test-mode transactions, webhook verification, and the M-Pesa settlement account have been checked.

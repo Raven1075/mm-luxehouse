@@ -17,19 +17,6 @@ const allowedOrigins = (process.env.ADMIN_ORIGINS || '')
   .filter(Boolean);
 
 app.disable('x-powered-by');
-// Render terminates TLS at one trusted ingress proxy. This makes req.ip reflect
-// the originating client for rate limiting and req.secure reflect HTTPS.
-app.set('trust proxy', 1);
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
-  if (req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https') {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-  }
-  next();
-});
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   // Same-origin requests and non-browser clients need no CORS grant. Cross-origin
@@ -48,7 +35,7 @@ app.use((req, res, next) => {
   next();
 });
 // Product SEO imports contain dozens of records; allow a bounded multi-megabyte JSON payload.
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '5mb', verify: (req, res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 app.use(express.urlencoded({ extended: true }));
 
 const requireDatabase = (req, res, next) => mongoose.connection.readyState === 1 ? next() : res.status(503).json({ error: 'database_unavailable', message: 'The database is temporarily unavailable. Wait for the backend to reconnect, then retry.' });

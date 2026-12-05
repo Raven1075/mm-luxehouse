@@ -7,8 +7,8 @@
   const form = $('#checkoutForm'), summary = $('#checkoutSummary'), emptyState = $('#checkoutEmpty'), confirmation = $('#confirmation'), receipt = $('#receipt');
   const search = $('#locationSearch'), list = $('#locationList'), selectedBox = $('#selectedLocation'), locateStatus = $('#locateStatus'), locateButton = $('#useLocation');
   const paymentBox = $('#paymentOptions'), paymentNote = $('#paymentNote'), formError = $('#formError'), placeButton = $('#placeOrder');
-  const state = { locations: [], location: null, source: null, gps: null, payment: null, loadFailed: false, offline: false, submitting: false, active: -1, matches: [], catalogueReady: !storefrontCatalogueLoading };
-  const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa', paystack: 'Paystack (legacy order)' };
+  const state = { locations: [], location: null, source: null, gps: null, payment: null, paystackEnabled: false, loadFailed: false, offline: false, submitting: false, active: -1, matches: [], catalogueReady: !storefrontCatalogueLoading };
+  const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa (legacy order)', paystack: 'M-Pesa via Paystack' };
   const STATUS_LABELS = { pay_on_delivery: 'Due on delivery', pending: 'Awaiting payment', awaiting_delivery_confirmation: 'Awaiting delivery fee confirmation', paid: 'Paid', failed: 'Payment not completed' };
 
   const feeText = loc => loc.fee === 0 ? 'Free' : typeof loc.fee === 'number' ? formatMoney(loc.fee) : 'Fee to be confirmed';
@@ -16,7 +16,8 @@
   const deliveryFee = () => (state.location && typeof state.location.fee === 'number' ? state.location.fee : 0);
   const feePending = () => !state.location || state.location.fee === null;
   const allowedPayments = () => {
-    const methods = ['mpesa'];
+    const methods = [];
+    if (state.paystackEnabled && state.location && typeof state.location.fee === 'number') methods.push('paystack');
     if (state.location && state.location.deliveryType === 'nairobi_direct' && state.location.paymentOnDelivery) methods.unshift('pod');
     return methods;
   };
@@ -73,15 +74,16 @@
     const podReason = !loc ? 'Choose a listed delivery area to pay on delivery.' : loc.deliveryType === 'parcel' ? 'Not available for parcel delivery.' : 'Not available for this destination.';
     const options = [
       ['pod', 'Pay on delivery', 'Pay when your order arrives.'],
-      ['mpesa', 'M-Pesa', 'We’ll send payment details to your phone after you place the order.']
+      ['paystack', 'M-Pesa', 'A secure M-Pesa payment prompt will be sent to your phone.']
     ];
     paymentBox.innerHTML = options.map(([id, title, text]) => {
       const enabled = allowed.includes(id);
       return `<label class="payment-option ${state.payment === id ? 'selected' : ''} ${enabled ? '' : 'disabled'}"><input type="radio" name="payment" value="${id}" ${state.payment === id ? 'checked' : ''} ${enabled ? '' : 'disabled'}><span><strong>${title}</strong><small>${esc(enabled ? text : podReason)}</small></span></label>`;
     }).join('');
-    paymentNote.textContent = !loc ? 'Pick your area above for the exact delivery fee. If it isn’t listed, enter your address and we’ll confirm the fee with you.'
-      : loc.deliveryType === 'parcel' ? 'Parcel delivery outside Nairobi is paid in advance by M-Pesa.'
-      : loc.deliveryType === 'manual_review' ? 'We’ll confirm delivery with you first. Pay by M-Pesa once the fee is agreed.' : '';
+    paymentNote.textContent = !loc ? 'Choose a listed delivery area to confirm the delivery fee and enable online M-Pesa. For unlisted areas, contact us to confirm delivery.'
+      : loc.fee === null ? 'We must confirm the delivery fee before requesting an M-Pesa payment.'
+      : !state.paystackEnabled ? 'Online M-Pesa is temporarily unavailable. Please contact us on WhatsApp.'
+      : loc.deliveryType === 'parcel' ? 'Pay securely by M-Pesa before parcel dispatch.' : '';
   }
 
   const renderAll = () => { renderSelected(); renderPayments(); renderSummary(); };
@@ -296,11 +298,10 @@
       });
       const data = await response.json().catch(() => ({}));
       if (response.status === 201) {
-        if (data.payment && data.payment.authorizationUrl) {
-          window.location.assign(data.payment.authorizationUrl);
-          return;
-        }
-        showConfirmation(data.order); return;
+        if (data.paymentInstruction) data.order.paymentInstruction = data.paymentInstruction;
+        showConfirmation(data.order);
+        if (data.order.payment?.method === 'paystack' && data.order.payment?.status !== 'paid' && data.order.payment?.status !== 'failed') monitorPaystackPayment(data.order);
+        return;
       }
       if (response.status === 400 && data.errors) applyErrors(data.errors);
       else if (response.status === 409 && data.error === 'price_changed') { await loadLocations(); showFormError(`${data.message} The new total is ${formatMoney(data.quote.total)}${data.quote.feePending ? ' plus delivery' : ''}.`); }
@@ -313,8 +314,9 @@
   const paymentText = order => order.payment.method === 'pod'
     ? `Pay when your order arrives. We’ll call you on ${order.customer.phone} to confirm delivery.`
     : order.payment.method === 'paystack'
-      ? order.payment.status === 'paid' ? 'Your Paystack payment has been confirmed. Thank you for shopping with us.'
-        : 'Your payment is still being confirmed. We’ll update your order as soon as Paystack confirms it. If you need help, contact us on WhatsApp.'
+      ? order.payment.status === 'paid' ? 'Your M-Pesa payment has been confirmed. Thank you for shopping with us.'
+        : order.payment.status === 'failed' ? 'The M-Pesa payment was not completed. Contact us with your order number if you need help.'
+        : (order.paymentInstruction || 'Check your phone for the M-Pesa prompt and approve the payment. Keep this page open while we confirm it.')
       : order.delivery.feePending ? `We’ll contact you on ${order.customer.phone} to confirm the delivery fee. You’ll pay by M-Pesa once it’s agreed.`
       : `We’ll send M-Pesa payment details to ${order.customer.phone}. Your order is prepared once payment is received.`;
 
@@ -333,6 +335,35 @@
     window.scrollTo({ top: 0 });
     $('#printReceipt').addEventListener('click', () => printReceipt(order));
     $('#keepShopping').addEventListener('click', () => sessionStorage.removeItem(LAST_ORDER_KEY));
+  }
+
+  async function monitorPaystackPayment(order) {
+    const message = confirmation.querySelector('.confirm-text');
+    const started = Date.now();
+    while (Date.now() - started < 210000 && document.visibilityState !== 'unloaded') {
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      try {
+        const url = window.MM_CONFIG.apiUrl(`/api/orders/payment-status/${encodeURIComponent(order.orderNumber)}?phone=${encodeURIComponent(order.customer.phone)}`);
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) continue;
+        const data = await response.json();
+        if (data.paymentStatus === 'paid') {
+          order.payment.status = 'paid';
+          sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
+          if (message) message.textContent = paymentText(order);
+          receipt.innerHTML = receiptHtml(order);
+          return;
+        }
+        if (data.paymentStatus === 'failed') {
+          order.payment.status = 'failed';
+          sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
+          if (message) message.textContent = paymentText(order);
+          receipt.innerHTML = receiptHtml(order);
+          return;
+        }
+      } catch (_) { /* Keep the pending state; webhook confirmation may still arrive. */ }
+    }
+    if (message && order.payment.status === 'pending') message.textContent = 'Payment is still awaiting confirmation. If you approved the M-Pesa prompt, you can check this order again shortly or contact us with your order number.';
   }
 
   function receiptHtml(order) {
@@ -358,14 +389,19 @@
   /* ---------- Start ---------- */
   async function loadLocations() {
     try {
-      const response = await fetch(window.MM_CONFIG.apiUrl('/api/delivery/locations'), { cache: 'no-store' });
+      const [response, paymentConfigResponse] = await Promise.all([
+        fetch(window.MM_CONFIG.apiUrl('/api/delivery/locations'), { cache: 'no-store' }),
+        fetch(window.MM_CONFIG.apiUrl('/api/orders/payment-config'), { cache: 'no-store' }).catch(() => null)
+      ]);
       if (!response.ok) throw new Error('unavailable');
       const payload = await response.json();
+      if (paymentConfigResponse?.ok) { const config = await paymentConfigResponse.json(); state.paystackEnabled = config.mpesaOnlineEnabled === true; }
       if (!Array.isArray(payload.locations) || payload.locations.length === 0) throw new Error('No delivery locations returned');
       state.locations = payload.locations;
       state.loadFailed = false; state.offline = false; clearError('location');
       if (state.location) state.location = state.locations.find(l => l.slug === state.location.slug) || null;   // pick up changed fees
     } catch {
+      state.paystackEnabled = false;
       if (Array.isArray(window.DELIVERY_FALLBACK)) {
         // Server unreachable: keep search usable with the standard list, but orders need the server.
         state.locations = window.DELIVERY_FALLBACK; state.loadFailed = false; state.offline = true;
@@ -388,7 +424,7 @@
 
     let last = null;
     try { last = JSON.parse(sessionStorage.getItem(LAST_ORDER_KEY) || 'null'); } catch { last = null; }
-    if (!cart.length && last) { showConfirmation(last); return; }
+    if (!cart.length && last) { showConfirmation(last); if (last.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(last.payment.status)) monitorPaystackPayment(last); return; }
     if (cart.length && last) sessionStorage.removeItem(LAST_ORDER_KEY);
     if (!cart.length) { emptyState.hidden = false; return; }
     form.hidden = false; summary.hidden = false;

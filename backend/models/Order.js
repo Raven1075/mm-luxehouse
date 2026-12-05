@@ -48,6 +48,9 @@ const schema = new mongoose.Schema({
     reference: { type: String, index: true, sparse: true },
     currency: { type: String, default: 'KES' },
     channel: String,
+    initiatedAt: Date,
+    lastVerifiedAt: Date,
+    failureReason: { type: String, maxlength: 300 },
     paidAt: Date
   },
   status: { type: String, enum: ['new', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'], default: 'new' },

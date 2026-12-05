@@ -97,24 +97,27 @@
       if (!canManage) return h('div', { class: 'card card-pad' }, h('h3', null, 'Actions'), h('p', { class: 'muted' }, 'You can view this order but not change it.'));
       const next = MM.NEXT_STATUS[order.status];
       const body = [];
-      if (next) {
+      if (next && !(order.payment?.method === 'paystack' && order.payment.status !== 'paid' && ['processing', 'dispatched', 'delivered'].includes(next))) {
         body.push(h('button', { class: 'btn primary block', type: 'button', onclick: () => act({ status: next }, `Order marked ${MM.STATUS[next][0].toLowerCase()}.`) }, `Mark as ${MM.STATUS[next][0].toLowerCase()}`));
+      } else if (next && order.payment?.method === 'paystack' && order.payment.status !== 'paid') {
+        body.push(h('p', { class: 'muted small' }, 'Further fulfilment steps unlock after verified M-Pesa payment.'));
       } else {
         body.push(h('p', { class: 'muted' }, order.status === 'delivered' ? 'This order is complete.' : 'This order was cancelled and is closed.'));
       }
-      if (['new', 'confirmed', 'processing'].includes(order.status)) {
+      if (['new', 'confirmed', 'processing'].includes(order.status) && !(order.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(order.payment.status))) {
         body.push(h('button', { class: 'btn danger block mt', type: 'button', onclick: async () => {
           const ok = await ui.confirm({ title: `Cancel ${order.orderNumber}?`, message: 'The order will be closed and any tracked stock returned to inventory. This cannot be undone.', confirmLabel: 'Cancel order', danger: true });
           if (ok) act({ status: 'cancelled' }, 'Order cancelled.');
         } }, 'Cancel order'));
       }
+      if (order.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(order.payment.status)) body.push(h('p', { class: 'muted small' }, 'Cancellation is temporarily locked while the M-Pesa request is pending. Verify the payment result first.'));
       return h('div', { class: 'card card-pad' }, h('h3', null, 'Order status'), h('div', { class: 'mb' }, MM.statusBadge(order.status)), body);
     }
 
     function paymentCard() {
       const payment = order.payment;
       const head = [h('h3', null, 'Payment'), h('div', { class: 'mb' }, MM.paymentBadge(payment.status))];
-      const method = h('dl', { class: 'kv' }, h('dt', null, 'Method'), h('dd', null, payment.method === 'mpesa' ? 'M-Pesa' : payment.method === 'paystack' ? 'Paystack' : 'Pay on delivery'));
+      const method = h('dl', { class: 'kv' }, h('dt', null, 'Method'), h('dd', null, payment.method === 'mpesa' ? 'M-Pesa (manual)' : payment.method === 'paystack' ? 'M-Pesa via Paystack' : 'Pay on delivery'));
       if (payment.status === 'paid') {
         method.append(h('dt', null, 'Confirmed'), h('dd', null, `${MM.when(payment.paidAt)}${payment.confirmedByName ? ` by ${payment.confirmedByName}` : ''}`));
         if (payment.reference) method.append(h('dt', null, 'Reference'), h('dd', { class: 'mono' }, payment.reference));
@@ -122,11 +125,12 @@
       }
       let reason = '';
       if (order.status === 'cancelled') reason = PAY_HINT.cancelled;
-      else if (payment.status !== 'pending' && order.status !== 'delivered') reason = PAY_HINT.cod;
+      else if (payment.method !== 'paystack' && payment.status !== 'pending' && order.status !== 'delivered') reason = PAY_HINT.cod;
       const reference = h('input', { type: 'text', maxlength: '20', placeholder: 'e.g. SBK4X9Q2AB', 'aria-label': 'M-Pesa reference' });
       const blocks = [head, method];
       if (reason) blocks.push(h('p', { class: 'muted small mt' }, reason));
-      else if (canManage) {
+      else if (payment.method === 'paystack' && payment.status !== 'paid') blocks.push(h('p', { class: 'muted small mt' }, payment.status === 'failed' ? 'The M-Pesa request was not completed. The customer must place a new order to retry.' : 'Waiting for verified Paystack M-Pesa confirmation. This status cannot be changed manually.'));
+      else if (canManage && payment.method !== 'paystack') {
         blocks.push(h('div', { class: 'mt' }));
         if (payment.method === 'mpesa') blocks.push(ui.field({ label: 'M-Pesa reference (optional)', control: reference, hint: '6 to 20 letters or digits from the M-Pesa confirmation message.' }));
         blocks.push(h('button', { class: 'btn block', type: 'button', onclick: async () => {

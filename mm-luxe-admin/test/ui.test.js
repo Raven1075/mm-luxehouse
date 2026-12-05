@@ -93,7 +93,7 @@ async function placeOrder(name = 'Test Customer') {
   const catalogue = (await call('GET', '/api/catalogue')).json.products.filter(p => p.available);
   const locations = (await call('GET', '/api/delivery/locations')).json.locations.filter(l => l.deliveryType === 'nairobi_direct');
   const product = catalogue[0], location = locations[0];
-  const response = await call('POST', '/api/orders', { body: { items: [{ id: product.id, color: product.colors[0], model: product.models[0], qty: 1 }], customer: { name, phone: '0700123456', email: '' }, delivery: { locationId: location.slug, source: 'search', estate: location.name, street: 'Test Rd' }, paymentMethod: 'mpesa' } });
+  const response = await call('POST', '/api/orders', { body: { items: [{ id: product.id, color: product.colors[0], model: product.models[0], qty: 1 }], customer: { name, phone: '0700123456', email: '' }, delivery: { locationId: location.slug, source: 'search', estate: location.name, street: 'Test Rd' }, paymentMethod: 'pod' } });
   assert.strictEqual(response.status, 201, JSON.stringify(response.json));
   return response.json.order.orderNumber;
 }
