@@ -495,8 +495,15 @@ router.post('/categories', requirePermission('products:manage'), async (req, res
     }
     const slug = categorySlug(name, parent);
     if (!slug) return res.status(400).json({ message: 'Use letters or numbers in the category name.' });
-    if (await Category.exists({ ...scope(req), slug })) return res.status(409).json({ message: 'A category with that name already exists.' });
-    const category = await Category.create({ ...scope(req), parentId: parent?._id || null, name, slug, sortOrder: Number(req.body.sortOrder) || 0 });
+    if (slug.length > 100) return res.status(400).json({ message: 'This category name or parent path is too long. Shorten the category name.' });
+    if (await Category.exists({ ...categoryScope(req), slug })) return res.status(409).json({ message: 'A category with that name already exists in this shop.' });
+    let category;
+    try {
+      category = await Category.create({ ...scope(req), parentId: parent?._id || null, name, slug, sortOrder: Number(req.body.sortOrder) || 0 });
+    } catch (error) {
+      if (error?.code === 11000) return res.status(409).json({ message: 'A category with that name already exists in this shop.' });
+      throw error;
+    }
     await audit(req, 'category.created', 'Category', category._id, { name: category.name });
     const savedCategories = await Category.find(categoryScope(req)).lean();
     res.status(201).json({ category: enrichCategories(savedCategories).find(row => String(row._id) === String(category._id)) });

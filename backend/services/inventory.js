@@ -28,7 +28,11 @@ async function reserveInventory(items, shopId = null) {
 }
 
 async function releaseInventory(reserved, shopId = null) {
-  await Promise.all(reserved.map(item => Product.updateOne({ shopId, legacyId: item.legacyId }, { $inc: { stockQuantity: item.quantity } })));
+  // Never increment untracked/null stock. Older catalogue products intentionally use null.
+  await Promise.all(reserved.map(item => Product.updateOne(
+    { shopId, legacyId: item.legacyId, stockQuantity: { $type: 'number' } },
+    { $inc: { stockQuantity: item.quantity } }
+  )));
 }
 
 module.exports = { reserveInventory, releaseInventory, quantities };

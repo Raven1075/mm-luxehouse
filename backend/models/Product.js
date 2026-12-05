@@ -56,7 +56,7 @@ schema.index({ shopId: 1, slug: 1 }, { unique: true });
 // Keep invalid pricing out even when a product is written outside the admin
 // route. Existing products with no salePrice remain valid and are treated as
 // selling at their regular price until an administrator edits them.
-schema.pre('validate', function validatePricing(next) {
+schema.pre('validate', function validatePricing() {
   const regularPrice = Number(this.price);
   const validSale = (salePrice, referencePrice) => salePrice == null || (Number.isFinite(Number(salePrice)) && Number(salePrice) >= 0 && Number(salePrice) <= referencePrice);
   if (!Number.isFinite(regularPrice) || regularPrice < 0 || !validSale(this.salePrice, regularPrice)) {
@@ -72,7 +72,6 @@ schema.pre('validate', function validatePricing(next) {
     this.invalidate('defaultVariantId', 'The default option must belong to this product.');
   }
   if (this.variationsEnabled && !(this.variants || []).length) this.invalidate('variants', 'Add at least one option before enabling purchase options.');
-  next();
 });
 
 schema.post(['save', 'findOneAndUpdate', 'updateMany', 'deleteOne', 'deleteMany'], () => { void invalidateStorefrontCatalogue(); });

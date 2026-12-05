@@ -1,5 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /checkout.html
-Disallow: /admin.html
-Sitemap: https://api.mmluxe.co.ke/api/seo/sitemap.xml
