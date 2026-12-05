@@ -22,3 +22,10 @@ Implemented status-based tracking for M&M Luxe House. No rider GPS, live locatio
 
 ## Deployment
 Deploy the Backend + Storefront service and the separate Admin static site from the updated project. No migration or new secrets are required. After deployment, place a test order, look it up using the checkout contact, then update its status in Admin and verify the customer timeline. Add a courier reference/link on the order after dispatch to verify those optional details.
+
+## December 2026 live-refresh and contrast refinement
+- Customer tracking now checks the authenticated-by-order-details tracking endpoint every 5 seconds while the page is visible, so an Admin status change to Dispatched should appear within 5 seconds in normal network conditions (and within 10 seconds allowing a delayed poll/network response).
+- The tracking endpoint's independent rate limit was raised to 600 checks per IP per 10 minutes to support five-second polling without affecting checkout order creation limits.
+- Tracking page styles now use an explicit page-scoped high-contrast palette in both light and dark themes. Buttons, inputs, links, labels, timeline text, status pills, error messages and focus indicators have explicit contrast-oriented colors.
+- Cache-busting versions were updated for the tracking page CSS and JavaScript.
+- This is client polling, not push/websocket delivery; updates pause while the page is hidden and refresh immediately when the customer returns to the tab.

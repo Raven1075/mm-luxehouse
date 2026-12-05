@@ -30,7 +30,7 @@ function createOrderLimiter(req, res, next) {
 function trackingLimiter(req, res, next) {
   const now = Date.now();
   const recent = (trackingHits.get(req.ip) || []).filter(time => now - time < 600000);
-  if (recent.length >= 30) return res.status(429).json({ error: 'too_many_requests', message: 'Too many tracking refreshes. Please wait a few minutes and try again.' });
+  if (recent.length >= 600) return res.status(429).json({ error: 'too_many_requests', message: 'Too many tracking refreshes. Please wait a few minutes and try again.' });
   recent.push(now); trackingHits.set(req.ip, recent);
   next();
 }

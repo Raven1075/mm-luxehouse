@@ -8,7 +8,7 @@
   const orderInput = document.getElementById('orderNumber');
   const contactInput = document.getElementById('contact');
   const SESSION_KEY = 'mmLuxeOrderTrackingSession';
-  const POLL_MS = 45000; // Automatic refresh interval; tracking has a separate limiter.
+  const POLL_MS = 5000; // Check every five seconds so dispatch updates appear within ten seconds.
   const statusLabels = { new: 'Order placed', confirmed: 'Order confirmed', processing: 'Processing', dispatched: 'Dispatched', delivered: 'Delivered', cancelled: 'Cancelled' };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const date = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(value)) : '';
