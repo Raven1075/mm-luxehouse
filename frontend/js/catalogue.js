@@ -120,7 +120,10 @@ function renderBrandShop(items) {
     const toolbar = document.querySelector('.catalogue-toolbar');
     toolbar?.insertAdjacentElement('beforebegin', host);
   }
-  const names = uniqueValues([...items.map(product => product.brand), ...brandRecords.map(record => record.name)]);
+  // Derive visible brands exclusively from products in the currently selected catalogue view.
+  // Brand records supply logo metadata only; they must never introduce empty or
+  // cross-category brands into the storefront filter.
+  const names = uniqueValues(items.map(product => product.brand));
   if (!names.length) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
   const wasOpen = !!host.querySelector('details')?.open;
