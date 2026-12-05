@@ -33,7 +33,7 @@
   });
 
   function render(order) {
-    const steps = (order.steps || []).map(step => `<li class="${step.completed ? 'completed' : ''} ${step.current ? 'current' : ''}"><strong>${escape(step.label)}</strong><small>${escape(step.description)}${step.at ? ` · ${escape(date(step.at))}` : ''}</small></li>`).join('');
+    const steps = (order.steps || []).map(step => `<li class="status-step status-${escape(step.key || 'unknown')} ${step.completed ? 'completed' : ''} ${step.current ? 'current' : ''}"><strong>${escape(step.label)}</strong><small>${escape(step.description)}${step.at ? ` · ${escape(date(step.at))}` : ''}</small></li>`).join('');
     const delivery = order.delivery || {};
     const deliveryInfo = order.status === 'dispatched' || order.status === 'delivered' ? `
       <div class="tracking-delivery"><h3>Delivery details</h3>
@@ -43,7 +43,7 @@
         ${delivery.trackingUrl && /^https?:\/\//i.test(delivery.trackingUrl) ? `<p><a href="${escape(delivery.trackingUrl)}" target="_blank" rel="noopener noreferrer">Open courier tracking</a></p>` : ''}
         ${!delivery.courierName && !delivery.trackingReference && !delivery.customerUpdate ? '<p>Contact us if you need help with the delivery.</p>' : ''}
       </div>` : '';
-    result.innerHTML = `<div class="tracking-order-meta"><div><h2>${escape(order.orderNumber)}</h2><p>Placed ${escape(date(order.placedAt))}</p></div><span class="tracking-status-pill ${order.cancelled ? 'cancelled' : ''}">${escape(statusLabels[order.status] || order.status)}</span></div>
+    result.innerHTML = `<div class="tracking-order-meta"><div><h2>${escape(order.orderNumber)}</h2><p>Placed ${escape(date(order.placedAt))}</p></div><span class="tracking-status-pill status-${escape(['new','confirmed','processing','dispatched','delivered','cancelled'].includes(order.status) ? order.status : 'unknown')}">${escape(statusLabels[order.status] || order.status)}</span></div>
       ${order.cancelled ? '<div class="tracking-cancelled">This order has been cancelled. Please contact us if you need assistance.</div>' : `<ol class="tracking-steps">${steps}</ol>`}${deliveryInfo}
       <p class="tracking-last-updated">Last updated: ${escape(date(order.updatedAt || order.statusUpdatedAt || order.placedAt))}</p><button type="button" class="tracking-change-order" data-change-tracking>Track another order</button>`;
     result.hidden = false;

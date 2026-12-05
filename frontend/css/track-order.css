@@ -35,3 +35,42 @@ html[data-theme="dark"] .tracking-page .tracking-form input::placeholder{color:#
 html[data-theme="dark"] .tracking-page .tracking-form button:hover{background:#ffd0d9;border-color:#ffd0d9;color:#24151a}
 html[data-theme="dark"] .tracking-page .tracking-error{color:#ffb4bd}
 html[data-theme="dark"] .tracking-page .tracking-cancelled{background:#48252d;color:#ffe4e8;border-color:#a85b68}
+
+/* M&M Luxe House brand palette: navy + warm rose-gold. */
+.tracking-page{--tracking-bg:#f5f7fa;--tracking-surface:#fff;--tracking-text:#1d2738;--tracking-muted:#596477;--tracking-heading:#102b62;--tracking-accent:#9a604d;--tracking-border:#d8dee8;--tracking-button-bg:#102b62;--tracking-button-text:#fff;--tracking-soft:#edf2f8}
+.tracking-page .tracking-intro .eyebrow,.tracking-page .tracking-intro h1 em,.tracking-page .tracking-delivery a{color:#9a604d}
+.tracking-page .tracking-form button{background:#102b62;border-color:#102b62;color:#fff}
+.tracking-page .tracking-form button:hover{background:#091d46;border-color:#091d46}
+.tracking-page .tracking-steps li:before{background:var(--tracking-surface);border-color:#aeb8c8}
+.tracking-page .tracking-steps li:after{background:#d8dee8}
+.tracking-page .tracking-status-pill{font-weight:800;border-width:1px}
+/* Each order state has a distinct, high-contrast semantic colour. */
+.tracking-page .tracking-status-pill.status-new,.tracking-page .tracking-steps li.status-new.completed:before{background:#e8edf5;color:#243b60;border-color:#8294b0}
+.tracking-page .tracking-status-pill.status-confirmed,.tracking-page .tracking-steps li.status-confirmed.completed:before{background:#e1efff;color:#164b83;border-color:#6c9ed2}
+.tracking-page .tracking-status-pill.status-processing,.tracking-page .tracking-steps li.status-processing.completed:before{background:#fff1d6;color:#704500;border-color:#d6a448}
+.tracking-page .tracking-status-pill.status-dispatched,.tracking-page .tracking-steps li.status-dispatched.completed:before{background:#eee7fb;color:#55328a;border-color:#a58acb}
+.tracking-page .tracking-status-pill.status-delivered,.tracking-page .tracking-steps li.status-delivered.completed:before{background:#e1f3e9;color:#185b37;border-color:#70ae88}
+.tracking-page .tracking-status-pill.status-cancelled{background:#fde8e8;color:#8c2028;border-color:#d88b91}
+.tracking-page .tracking-steps li.current:before{box-shadow:0 0 0 4px color-mix(in srgb,currentColor 16%,transparent)}
+.tracking-page .tracking-steps li.status-new.current:before{background:#243b60;border-color:#243b60}
+.tracking-page .tracking-steps li.status-confirmed.current:before{background:#164b83;border-color:#164b83}
+.tracking-page .tracking-steps li.status-processing.current:before{background:#704500;border-color:#704500}
+.tracking-page .tracking-steps li.status-dispatched.current:before{background:#55328a;border-color:#55328a}
+.tracking-page .tracking-steps li.status-delivered.current:before{background:#185b37;border-color:#185b37}
+html[data-theme="dark"] .tracking-page{--tracking-bg:#151719;--tracking-surface:#222426;--tracking-text:#f1ece2;--tracking-muted:#c5c0b7;--tracking-heading:#efe8db;--tracking-accent:#d4a38d;--tracking-border:#494b4e;--tracking-button-bg:#efe8db;--tracking-button-text:#151719;--tracking-soft:#303235}
+html[data-theme="dark"] .tracking-page .tracking-intro .eyebrow,html[data-theme="dark"] .tracking-page .tracking-intro h1 em,html[data-theme="dark"] .tracking-page .tracking-delivery a{color:#d4a38d}
+html[data-theme="dark"] .tracking-page .tracking-form button{background:#efe8db;border-color:#efe8db;color:#151719}
+html[data-theme="dark"] .tracking-page .tracking-form button:hover{background:#fff;border-color:#fff;color:#151719}
+html[data-theme="dark"] .tracking-page .tracking-steps li:after{background:#55575a}
+html[data-theme="dark"] .tracking-page .tracking-status-pill.status-new{background:#34445d;color:#f1f5fb;border-color:#8194b2}
+html[data-theme="dark"] .tracking-page .tracking-status-pill.status-confirmed{background:#173e63;color:#e5f2ff;border-color:#6599ca}
+html[data-theme="dark"] .tracking-page .tracking-status-pill.status-processing{background:#59421f;color:#fff0cf;border-color:#c79a4b}
+html[data-theme="dark"] .tracking-page .tracking-status-pill.status-dispatched{background:#493568;color:#f2eaff;border-color:#a58acb}
+html[data-theme="dark"] .tracking-page .tracking-status-pill.status-delivered{background:#214c36;color:#e2f7e9;border-color:#70ae88}
+html[data-theme="dark"] .tracking-page .tracking-status-pill.status-cancelled{background:#582a30;color:#ffe7e9;border-color:#d88b91}
+html[data-theme="dark"] .tracking-page .tracking-steps li.status-new.completed:before{background:#8194b2;border-color:#8194b2}
+html[data-theme="dark"] .tracking-page .tracking-steps li.status-confirmed.completed:before{background:#6599ca;border-color:#6599ca}
+html[data-theme="dark"] .tracking-page .tracking-steps li.status-processing.completed:before{background:#c79a4b;border-color:#c79a4b}
+html[data-theme="dark"] .tracking-page .tracking-steps li.status-dispatched.completed:before{background:#a58acb;border-color:#a58acb}
+html[data-theme="dark"] .tracking-page .tracking-steps li.status-delivered.completed:before{background:#70ae88;border-color:#70ae88}
+html[data-theme="dark"] .tracking-page .tracking-steps li.current:before{box-shadow:0 0 0 4px rgba(255,255,255,.18)}
