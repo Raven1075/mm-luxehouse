@@ -1,0 +1,40 @@
+/* M&M Luxe House button system — visual-only layer */
+:root{
+  --button-primary:#102b62;--button-primary-hover:#183b7d;--button-primary-pressed:#091d46;
+  --button-rose:#b87963;--button-green:#16845b;--button-green-hover:#116c4a;
+  --button-danger:#b3382c;--button-radius:7px;
+}
+.btn,button.btn,a.btn,.quick-add,.text-button,.link-button{
+  min-height:44px;border-radius:var(--button-radius);font-weight:650;letter-spacing:.015em;
+  transition:background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+.btn{gap:10px;padding:12px 20px;font-size:11px;line-height:1.2;box-shadow:0 2px 6px rgba(16,43,98,.08)}
+.btn-primary{background:var(--button-primary);border-color:var(--button-primary);color:#fff}
+.btn-primary:hover:not(:disabled){background:var(--button-primary-hover);border-color:var(--button-primary-hover);color:#fff;transform:translateY(-2px);box-shadow:0 7px 16px rgba(16,43,98,.19)}
+.btn-primary:active:not(:disabled){background:var(--button-primary-pressed);transform:translateY(0);box-shadow:0 1px 3px rgba(16,43,98,.16)}
+.btn-outline{background:transparent;border:1px solid #9aa8bd;color:var(--button-primary);box-shadow:none}
+.btn-outline:hover:not(:disabled){background:#edf2f8;border-color:var(--button-primary);color:var(--button-primary);transform:translateY(-1px);box-shadow:0 4px 10px rgba(16,43,98,.08)}
+.btn-outline:active:not(:disabled){background:#e2eaf5;transform:translateY(0)}
+.btn:focus-visible,button:focus-visible,a.btn:focus-visible,.quick-add:focus-visible{outline:3px solid rgba(184,121,99,.42);outline-offset:3px}
+.btn:disabled,.btn[aria-disabled=true],button:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:none}
+.btn span{display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.btn svg,.quick-add svg{width:17px;height:17px;flex:0 0 auto}
+.quick-add{min-height:38px;padding:9px 14px;border-radius:5px;background:var(--button-primary);border:1px solid var(--button-primary);color:#fff;font-weight:650;box-shadow:none}
+.quick-add:hover{background:var(--button-primary-hover);border-color:var(--button-primary-hover);color:#fff;transform:translateY(-1px);box-shadow:0 4px 10px rgba(16,43,98,.15)}
+.icon-btn,.cart-link{transition:color .18s ease,background-color .18s ease,border-color .18s ease,transform .18s ease}
+.icon-btn:hover,.cart-link:hover{transform:translateY(-1px)}
+.text-button{min-height:36px;padding:7px 10px;border-radius:5px}
+.btn-whatsapp,[data-order-whatsapp],.whatsapp-action{background:var(--button-green)!important;border-color:var(--button-green)!important;color:#fff!important}
+.btn-whatsapp:hover,[data-order-whatsapp]:hover,.whatsapp-action:hover{background:var(--button-green-hover)!important;border-color:var(--button-green-hover)!important;color:#fff!important;transform:translateY(-2px);box-shadow:0 6px 15px rgba(22,132,91,.2)}
+.btn-whatsapp:active,[data-order-whatsapp]:active,.whatsapp-action:active{transform:translateY(0)}
+.whatsapp-float{transition:transform .18s ease,box-shadow .18s ease}
+.whatsapp-float:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(22,132,91,.25)}
+/* Respect touch interfaces: no hover-only visual information. */
+@media(hover:none){.btn-primary:hover:not(:disabled),.btn-outline:hover:not(:disabled),.quick-add:hover{transform:none;box-shadow:none}}
+@media(max-width:700px){.btn{min-height:44px;padding:11px 15px;font-size:10px}.confirm-contact-actions{gap:10px}.confirm-contact-actions .btn{min-height:48px;padding:12px 13px}}
+@media(prefers-reduced-motion:reduce){.btn,button.btn,a.btn,.quick-add,.text-button,.link-button,.icon-btn,.cart-link,.whatsapp-float{transition:none!important}}
+
+.payment-brand-icon{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:7px;background:#16845b;color:#fff;margin-left:2px}.payment-brand-icon svg{width:26px;height:26px;fill:currentColor}.payment-option{align-items:center}.payment-option .payment-brand-icon+span{min-width:0}.payment-option input{align-self:center}
+.payment-brand-icon.mpesa-mark svg rect{fill:#fff}.payment-brand-icon.mpesa-mark svg path{fill:#16845b}
+.product-detail-info .detail-actions [data-enquire-whatsapp]{background:var(--button-green)!important;border-color:var(--button-green)!important;color:#fff!important;gap:9px}
+.product-detail-info .detail-actions [data-enquire-whatsapp]:hover{background:var(--button-green-hover)!important;border-color:var(--button-green-hover)!important;color:#fff!important;box-shadow:0 6px 15px rgba(22,132,91,.2)}
