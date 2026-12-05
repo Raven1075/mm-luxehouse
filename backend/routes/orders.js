@@ -93,6 +93,51 @@ router.get('/payment-config', (req, res) => {
   res.json({ mpesaOnlineEnabled: paystack.isConfigured() });
 });
 
+async function sendPaidMpesaOrderNotifications(order) {
+  if (!order || order.payment?.method !== 'paystack' || order.payment?.status !== 'paid') return;
+  const now = new Date();
+  const claimed = await Order.findOneAndUpdate({
+    _id: order._id,
+    'payment.method': 'paystack',
+    'payment.status': 'paid',
+    $or: [
+      { 'notifications.paymentConfirmationStatus': 'pending' },
+      { 'notifications.paymentConfirmationStatus': { $exists: false } },
+      { 'notifications.paymentConfirmationStatus': 'sending', 'notifications.paymentConfirmationClaimedAt': { $lte: new Date(now.getTime() - 5 * 60 * 1000) } }
+    ]
+  }, { $set: { 'notifications.paymentConfirmationStatus': 'sending', 'notifications.paymentConfirmationClaimedAt': now } }, { new: true });
+  if (!claimed) return;
+
+  try {
+    // Generate the private tracking link only after payment is verified. The
+    // raw token is sent once; only its SHA-256 hash is stored on the order.
+    const trackingToken = createTrackingToken();
+    claimed.trackingTokenHash = hashTrackingToken(trackingToken);
+    await claimed.save();
+    const notificationOrder = claimed.toObject();
+    delete notificationOrder.trackingTokenHash;
+    if (notificationOrder.payment) delete notificationOrder.payment.phone;
+    const [emailResults] = await Promise.all([
+      sendOrderNotifications(notificationOrder, { trackingToken }),
+      sendOrderPushNotifications(notificationOrder)
+    ]);
+    if (emailResults.some(result => !result.sent)) {
+      throw new Error('One or more payment-confirmation emails could not be delivered.');
+    }
+    await Order.updateOne({ _id: claimed._id, 'notifications.paymentConfirmationStatus': 'sending' }, {
+      $set: { 'notifications.paymentConfirmationStatus': 'sent', 'notifications.paymentConfirmationSentAt': new Date() },
+      $unset: { 'notifications.paymentConfirmationClaimedAt': 1 }
+    });
+  } catch (error) {
+    // Leave a stale sending claim to be recovered by a later verified-payment
+    // reconciliation, without ever notifying before payment is confirmed.
+    console.error('[order-notification] paid M-Pesa notification failed:', error.message);
+    await Order.updateOne({ _id: claimed._id, 'notifications.paymentConfirmationStatus': 'sending' }, {
+      $set: { 'notifications.paymentConfirmationClaimedAt': new Date(0) }
+    }).catch(() => {});
+  }
+}
+
 async function applyVerifiedPaystackTransaction(order, transaction) {
   if (!order || !transaction) return { updated: false, reason: 'missing_order_or_transaction' };
   const reference = String(transaction.reference || '');
@@ -111,6 +156,8 @@ async function applyVerifiedPaystackTransaction(order, transaction) {
       { _id: order._id, 'payment.method': 'paystack', 'payment.status': { $in: ['pending', 'awaiting_delivery_confirmation'] }, 'payment.reference': reference },
       { $set: { 'payment.status': 'paid', 'payment.channel': 'mobile_money', 'payment.paidAt': transaction.paid_at ? new Date(transaction.paid_at) : new Date(), 'payment.failureReason': '' } }
     );
+    const paidOrder = await Order.findById(order._id);
+    if (paidOrder?.payment?.status === 'paid') await sendPaidMpesaOrderNotifications(paidOrder);
     return { updated: result.modifiedCount === 1, status: 'paid' };
   }
 
@@ -395,8 +442,11 @@ router.post('/', createOrderLimiter, async (req, res, next) => {
     const notificationOrder = createdOrder.toObject();
     delete notificationOrder.trackingTokenHash;
     if (notificationOrder.payment) delete notificationOrder.payment.phone;
-    sendOrderNotifications(notificationOrder, { trackingToken }).catch(error => console.error('[order-email] notification processing failed:', error.message));
-    sendOrderPushNotifications(notificationOrder).catch(error => console.error('[order-push] notification processing failed:', error.message));
+    if (createdOrder.payment.method !== 'paystack') {
+      // Pay-on-delivery and other non-Paystack order notification behaviour is unchanged.
+      sendOrderNotifications(notificationOrder, { trackingToken }).catch(error => console.error('[order-email] notification processing failed:', error.message));
+      sendOrderPushNotifications(notificationOrder).catch(error => console.error('[order-push] notification processing failed:', error.message));
+    }
 
     let paymentInstruction = null;
     if (createdOrder.payment.method === 'paystack') {

@@ -44,6 +44,11 @@ const schema = new mongoose.Schema({
   },
   total: Number,
   legalAcceptance: { termsVersion: String, privacyVersion: String, acceptedAt: Date },
+  notifications: {
+    paymentConfirmationStatus: { type: String, enum: ['pending', 'sending', 'sent'], default: 'pending' },
+    paymentConfirmationClaimedAt: Date,
+    paymentConfirmationSentAt: Date
+  },
   payment: {
     method: { type: String, enum: ['pod', 'mpesa', 'paystack'] },
     status: { type: String, enum: ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid', 'failed'] },
