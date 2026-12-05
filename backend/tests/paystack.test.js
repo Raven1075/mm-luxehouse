@@ -21,10 +21,10 @@ test('Paystack webhook signature uses HMAC SHA-512 and rejects invalid signature
   const raw = Buffer.from('{"event":"charge.success"}');
   const secret = 'test-secret';
   const signature = crypto.createHmac('sha512', secret).update(raw).digest('hex');
-  assert.equal(verifyWebhookSignature(raw, signature, secret), true);
-  assert.equal(verifyWebhookSignature(raw, '0'.repeat(128), secret), false);
-  assert.equal(verifyWebhookSignature(Buffer.from('{}'), signature, secret), false);
-  assert.equal(verifyWebhookSignature(raw, signature, ''), false);
+  assert.equal(verifyWebhookSignature(raw, null, signature, { secretKey: secret }), true);
+  assert.equal(verifyWebhookSignature(raw, null, '0'.repeat(128), { secretKey: secret }), false);
+  assert.equal(verifyWebhookSignature(Buffer.from('{}'), null, signature, { secretKey: secret }), false);
+  assert.equal(verifyWebhookSignature(raw, null, signature, { secretKey: '' }), false);
 });
 
 test('M-Pesa charge sends KES cents, customer phone, provider code and stable order reference', async () => {
@@ -52,4 +52,26 @@ test('M-Pesa charge sends KES cents, customer phone, provider code and stable or
     if (previousKey === undefined) delete process.env.PAYSTACK_SECRET_KEY;
     else process.env.PAYSTACK_SECRET_KEY = previousKey;
   }
+});
+
+
+test('modern Paystack webhook signature validates timestamped v1 signature', () => {
+  const raw = Buffer.from('{"event":"charge.success"}');
+  const secret = 'whsec_test_secret';
+  const timestamp = 1796486400;
+  const signature = crypto.createHmac('sha512', secret).update(`${timestamp}.`).update(raw).digest('hex');
+  const header = `t=${timestamp},v1=key_123:${signature}`;
+  assert.equal(verifyWebhookSignature(raw, header, null, { webhookSecret: secret, nowSeconds: timestamp }), true);
+  assert.equal(verifyWebhookSignature(raw, header, null, { webhookSecret: secret, nowSeconds: timestamp + 301 }), false);
+  assert.equal(verifyWebhookSignature(raw, header, null, { webhookSecret: secret, nowSeconds: timestamp - 301 }), false);
+  assert.equal(verifyWebhookSignature(raw, `t=${timestamp},v1=key_123:${'0'.repeat(128)}`, null, { webhookSecret: secret, nowSeconds: timestamp }), false);
+});
+
+test('modern Paystack webhook supports multiple v1 signatures during key rotation', () => {
+  const raw = Buffer.from('{"event":"charge.success"}');
+  const secret = 'whsec_rotation_test';
+  const timestamp = 1796486400;
+  const valid = crypto.createHmac('sha512', secret).update(`${timestamp}.`).update(raw).digest('hex');
+  const header = `t=${timestamp},v1=old_key:${'0'.repeat(128)},v1=new_key:${valid}`;
+  assert.equal(verifyWebhookSignature(raw, header, null, { webhookSecret: secret, nowSeconds: timestamp }), true);
 });

@@ -181,3 +181,24 @@
 @media(max-width:700px){.btn-locate{width:auto;min-height:34px;padding:8px 11px;font-size:11px}.locate-status{flex:1 1 180px}}
 
 @media(max-width:520px){.confirm-contact-actions{grid-template-columns:1fr;gap:11px;max-width:100%}.confirm-contact-actions .btn{min-height:50px}}
+
+
+/* M-Pesa payment-number confirmation dialog */
+.mpesa-dialog{width:min(92vw,480px);max-width:480px;padding:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);box-shadow:0 24px 80px rgba(0,0,0,.24)}
+.mpesa-dialog::backdrop{background:rgba(12,20,35,.62);backdrop-filter:blur(2px)}
+.mpesa-dialog-card{padding:clamp(24px,5vw,36px)}
+.mpesa-dialog-card .eyebrow{font-size:10px;letter-spacing:.14em;font-weight:700;color:var(--rose);margin:0 0 12px}
+.mpesa-dialog-card h2{font:500 clamp(23px,5vw,29px)/1.2 var(--serif);letter-spacing:-.02em;color:var(--navy);margin:0 0 12px}
+.mpesa-dialog-card>p:not(.eyebrow){font-size:12px;line-height:1.75;color:var(--muted);margin:0 0 24px}
+.mpesa-dialog-card .field input{margin-top:8px}
+.mpesa-dialog-card .field input[aria-invalid=true]{border-color:var(--rose)}
+.mpesa-dialog-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:26px;flex-wrap:wrap}
+.mpesa-dialog-actions .btn{min-height:48px;padding:13px 18px}
+@media(max-width:480px){.mpesa-dialog-actions{display:grid;grid-template-columns:1fr}.mpesa-dialog-actions .btn{width:100%}}
+
+
+/* Clear legal notice: agreement is made by the Place Order action, not a checkbox. */
+.checkout-terms-notice{margin:18px 0 12px;padding:12px 14px;border-left:3px solid var(--teal);background:var(--soft);color:var(--muted);font-size:12px;line-height:1.7;border-radius:0 6px 6px 0}
+.checkout-terms-notice strong{color:var(--ink);font-weight:700}
+.checkout-terms-notice a{color:var(--rose);font-weight:700;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+@media(max-width:700px){.checkout-terms-notice{font-size:12px;padding:12px}}

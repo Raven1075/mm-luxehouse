@@ -18,8 +18,8 @@ function buildOrder(body, ctx) {
   const errors = {};
   const b = body && typeof body === 'object' ? body : {};
 
-  // Legal acceptance is recorded with the order; do not trust a client-only checkbox.
-  if (b.termsAccepted !== true) errors.termsAccepted = 'Please accept the Terms & Conditions to place your order.';
+  // The Place Order action records the customer's explicit acceptance of the linked legal terms.
+  if (b.termsAccepted !== true) errors.termsAccepted = 'Place the order to confirm acceptance of the Terms & Conditions.';
 
   // Customer
   const name = clean(b.customer && b.customer.name, 80);

@@ -1,6 +1,7 @@
 const AdminSession = require('../models/AdminSession');
 const AdminUser = require('../models/AdminUser');
 const { hashSessionToken } = require('../services/adminAuth');
+const { sessionIdleExpired } = require('../services/adminLoginSecurity');
 
 function tokenFromRequest(req) {
   const value = req.get('authorization') || '';
@@ -14,6 +15,10 @@ async function requireAdmin(req, res, next) {
     if (!token) return res.status(401).json({ message: 'Administrator authentication is required.' });
     const session = await AdminSession.findOne({ tokenHash: hashSessionToken(token), expiresAt: { $gt: new Date() } }).lean();
     if (!session) return res.status(401).json({ message: 'Your session is invalid or has expired.' });
+    if (sessionIdleExpired(session)) {
+      await AdminSession.deleteOne({ _id: session._id });
+      return res.status(401).json({ message: 'Your session expired after inactivity. Please sign in again.' });
+    }
     const user = await AdminUser.findById(session.userId).lean();
     if (!user || !user.active) return res.status(401).json({ message: 'Your administrator account is inactive.' });
     req.adminSession = session;

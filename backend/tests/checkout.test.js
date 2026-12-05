@@ -55,6 +55,12 @@ test('phone normalisation', () => {
   assert.strictEqual(normalisePhone('12345'), null);
 });
 
+test('alternate M-Pesa payment numbers use the same Kenyan phone validation', () => {
+  assert.strictEqual(normalisePhone('0790 056 640'), '+254790056640');
+  assert.strictEqual(normalisePhone('+254 790 056 640'), '+254790056640');
+  assert.strictEqual(normalisePhone('0700 123'), null);
+});
+
 const base = (over = {}) => ({
   items: [{ id: 1, color: 'Rose Gold', model: '36 mm', qty: 2 }],
   customer: { name: 'Amina Wanjiru', phone: '0712345678', email: '' },

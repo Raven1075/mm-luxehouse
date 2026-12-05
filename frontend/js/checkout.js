@@ -7,6 +7,7 @@
   const form = $('#checkoutForm'), summary = $('#checkoutSummary'), emptyState = $('#checkoutEmpty'), confirmation = $('#confirmation'), receipt = $('#receipt');
   const search = $('#locationSearch'), list = $('#locationList'), selectedBox = $('#selectedLocation'), locateStatus = $('#locateStatus'), locateButton = $('#useLocation');
   const paymentBox = $('#paymentOptions'), paymentNote = $('#paymentNote'), formError = $('#formError'), placeButton = $('#placeOrder');
+  const mpesaDialog = $('#mpesaPhoneDialog'), mpesaPhoneForm = $('#mpesaPhoneForm'), mpesaPhoneInput = $('#mpesaPhoneInput'), mpesaPhoneError = $('#mpesaPhoneError');
   const state = { locations: [], location: null, source: null, gps: null, payment: null, paystackEnabled: false, loadFailed: false, offline: false, submitting: false, active: -1, matches: [], catalogueReady: !storefrontCatalogueLoading };
   const PAYMENT_LABELS = { pod: 'Pay on delivery', mpesa: 'M-Pesa (legacy order)', paystack: 'M-Pesa via Paystack' };
   const STATUS_LABELS = { pay_on_delivery: 'Due on delivery', pending: 'Awaiting payment', awaiting_delivery_confirmation: 'Awaiting delivery fee confirmation', paid: 'Paid', failed: 'Payment not completed' };
@@ -261,7 +262,6 @@
     if (!normalisePhone(f.phone.value)) errors.phone = 'Enter a valid Kenyan phone number, for example 0712 345 678.';
     if (f.email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.value.trim())) errors.email = 'Enter a valid email address or leave it blank.';
     if (!allowedPayments().includes(state.payment)) errors.payment = 'Choose a payment method.';
-    if (!f.termsAccepted.checked) errors.termsAccepted = 'Please accept the Terms & Conditions to place your order.';
     return errors;
   }
 
@@ -273,7 +273,7 @@
   }
   function showFormError(message) { formError.textContent = message; formError.hidden = false; }
 
-  form.addEventListener('submit', async event => {
+  form.addEventListener('submit', event => {
     event.preventDefault();
     if (state.submitting) return;
     clearAllErrors();
@@ -282,7 +282,36 @@
     if (!cart.length || cartChecks.some(line => !line.valid)) { renderSummary(); showFormError('Your bag contains an item that needs attention. Please correct it before placing your order.'); return; }
     const errors = validate();
     if (Object.keys(errors).length) { applyErrors(errors); return; }
+    if (state.payment === 'paystack') {
+      mpesaPhoneInput.value = form.elements.phone.value;
+      mpesaPhoneError.textContent = '';
+      if (!mpesaDialog.open) mpesaDialog.showModal();
+      mpesaPhoneInput.focus();
+      return;
+    }
+    submitOrder(null);
+  });
+
+  mpesaPhoneForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const paymentPhone = normalisePhone(mpesaPhoneInput.value);
+    if (!paymentPhone) {
+      mpesaPhoneError.textContent = 'Enter a valid Kenyan M-Pesa number, for example 0712 345 678.';
+      mpesaPhoneInput.setAttribute('aria-invalid', 'true');
+      mpesaPhoneInput.focus();
+      return;
+    }
+    mpesaPhoneError.textContent = '';
+    mpesaPhoneInput.removeAttribute('aria-invalid');
+    mpesaDialog.close();
+    submitOrder(paymentPhone);
+  });
+  $('#cancelMpesaPhone').addEventListener('click', () => mpesaDialog.close());
+
+  async function submitOrder(paymentPhone) {
+    if (state.submitting) return;
     const f = form.elements;
+    const cartChecks = cart.map(item => resolveCartItem(item, getProductById));
     state.submitting = true; placeButton.disabled = true; placeButton.setAttribute('aria-busy', 'true'); placeButton.classList.add('is-processing'); placeButton.innerHTML = '<span class="order-spinner" aria-hidden="true"></span> Processing order…'; formError.hidden = true;
     try {
       const response = await fetch(window.MM_CONFIG.apiUrl('/api/orders'), {
@@ -292,7 +321,9 @@
           customer: { name: f.name.value, phone: f.phone.value, email: f.email.value },
           delivery: { locationId: state.location ? state.location.slug : null, source: state.source, estate: f.estate.value, street: f.street.value, landmark: f.landmark.value, instructions: f.instructions.value, gps: state.gps },
           paymentMethod: state.payment,
-          termsAccepted: f.termsAccepted.checked,
+          ...(paymentPhone ? { paymentPhone } : {}),
+          // Submitting Place Order is the customer’s explicit acceptance of the linked terms.
+          termsAccepted: true,
           expectedTotal: cartChecks.reduce((sum, line) => sum + line.lineTotal, 0) + deliveryFee()
         })
       });
@@ -312,7 +343,7 @@
       else showFormError(data.message || 'We couldn’t place your order. Please try again.');
     } catch { showFormError('We couldn’t reach the server. Check your connection and try again.'); }
     finally { state.submitting = false; placeButton.removeAttribute('aria-busy'); placeButton.classList.remove('is-processing'); placeButton.innerHTML = 'Place order <span>↗</span>'; renderSummary(); }
-  });
+  }
 
   /* ---------- Confirmation and receipt ---------- */
   const paymentText = order => order.payment.method === 'pod'

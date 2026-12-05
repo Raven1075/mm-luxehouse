@@ -8,6 +8,9 @@ const { connectCache, closeCache, isRedisReady } = require('./services/cache');
 const optimizedAssets = require('./middleware/optimizedAssets');
 
 const app = express();
+// Render terminates TLS at one trusted reverse-proxy hop. This makes req.ip
+// reflect the client address used by administrator login throttling.
+app.set('trust proxy', 1);
 const frontendDir = path.join(__dirname, '../frontend');
 const logoPath = path.join(frontendDir, 'assets/images/favicon.png');
 const indexPath = path.join(frontendDir, 'index.html');
@@ -141,6 +144,7 @@ app.listen(PORT, () => console.log(`M&M Luxe House running at http://localhost:$
 
 let databaseInitializationComplete = false;
 let cloudinarySyncTimer = null;
+let paystackWebhookWorkerTimer = null;
 let cloudinarySyncInFlight = false;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -163,9 +167,22 @@ async function initializeDatabaseFeatures() {
   if (databaseInitializationComplete) return;
   try {
     const added = await seedDeliveryLocations();
+    // Ensure the persistent administrator login limiter's unique and TTL indexes exist.
+    await require('./models/AdminLoginAttempt').init();
+    // Ensure secure email-tracking token lookups are indexed before new orders arrive.
+    await require('./models/Order').collection.createIndex({ trackingTokenHash: 1 }, { unique: true, sparse: true });
     await connectCache();
     console.log(`Database connected. Delivery locations ready${added ? ` (${added} added)` : ''}.`);
     databaseInitializationComplete = true;
+    void ordersRouter.processPendingPaystackWebhooks().catch(error => console.error(`[paystack] startup webhook recovery failed: ${error.message}`));
+    if (!paystackWebhookWorkerTimer) {
+      paystackWebhookWorkerTimer = setInterval(() => {
+        if (mongoose.connection.readyState === 1) {
+          void ordersRouter.processPendingPaystackWebhooks().catch(error => console.error(`[paystack] scheduled webhook worker failed: ${error.message}`));
+        }
+      }, 15000);
+      if (typeof paystackWebhookWorkerTimer.unref === 'function') paystackWebhookWorkerTimer.unref();
+    }
     void syncCloudinaryLibrary('initial sync');
     if (!cloudinarySyncTimer) {
       cloudinarySyncTimer = setInterval(() => void syncCloudinaryLibrary('scheduled sync'), 20 * 60 * 1000);

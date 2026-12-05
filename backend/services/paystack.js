@@ -23,14 +23,50 @@ function paymentEmail(customerEmail) {
   return supplied || SHOP_FALLBACK_EMAIL;
 }
 
-function verifyWebhookSignature(rawBody, signature, secret = process.env.PAYSTACK_SECRET_KEY) {
-  if (!Buffer.isBuffer(rawBody) || !signature || !secret) return false;
-  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest('hex');
-  const provided = String(signature).trim().toLowerCase();
-  if (!/^[a-f0-9]{128}$/.test(provided)) return false;
-  const a = Buffer.from(expected, 'hex');
-  const b = Buffer.from(provided, 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+function safeHexEqual(expectedHex, providedHex) {
+  if (!/^[a-f0-9]{128}$/i.test(String(providedHex || ''))) return false;
+  const expected = Buffer.from(expectedHex, 'hex');
+  const provided = Buffer.from(String(providedHex), 'hex');
+  return expected.length === provided.length && crypto.timingSafeEqual(expected, provided);
+}
+
+// Modern Paystack-Signature: t=<unix-seconds>,v1=<key-id>:<hex-hmac>.
+// Keep the deprecated X-Paystack-Signature format during migration.
+function verifyWebhookSignature(rawBody, modernHeader, legacyHeader, options = {}) {
+  if (!Buffer.isBuffer(rawBody)) return false;
+  const webhookSecret = options.webhookSecret ?? process.env.PAYSTACK_WEBHOOK_SECRET;
+  const secretKey = options.secretKey ?? process.env.PAYSTACK_SECRET_KEY;
+  const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+
+  if (modernHeader && webhookSecret) {
+    const parts = String(modernHeader).split(',').map(part => part.trim());
+    const timestamps = parts.filter(part => /^t=/.test(part));
+    const signatures = parts.filter(part => /^v1=/.test(part));
+    if (timestamps.length === 1 && signatures.length > 0) {
+      const timestampText = timestamps[0].slice(2);
+      const timestamp = Number(timestampText);
+      if (/^\d{1,12}$/.test(timestampText) && Number.isSafeInteger(timestamp) &&
+          Math.abs(nowSeconds - timestamp) <= 300) {
+        const expected = crypto.createHmac('sha512', webhookSecret)
+          .update(`${timestamp}.`).update(rawBody).digest('hex');
+        for (const entry of signatures) {
+          const candidate = entry.slice(3);
+          const separator = candidate.indexOf(':');
+          if (separator < 1) continue;
+          const keyId = candidate.slice(0, separator);
+          const signature = candidate.slice(separator + 1);
+          if (!/^[a-zA-Z0-9_-]{1,100}$/.test(keyId)) continue;
+          if (safeHexEqual(expected, signature)) return true;
+        }
+      }
+    }
+  }
+
+  if (legacyHeader && secretKey) {
+    const expected = crypto.createHmac('sha512', secretKey).update(rawBody).digest('hex');
+    if (safeHexEqual(expected, String(legacyHeader).trim())) return true;
+  }
+  return false;
 }
 
 async function requestPaystack(path, options = {}) {

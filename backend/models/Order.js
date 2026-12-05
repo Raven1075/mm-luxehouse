@@ -21,6 +21,8 @@ const schema = new mongoose.Schema({
   shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', default: null, index: true },
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null, index: true },
   orderNumber: { type: String, required: true, unique: true },
+  // Only the SHA-256 digest is persisted; the bearer token is emailed once.
+  trackingTokenHash: { type: String, select: false, unique: true, sparse: true },
   customer: { name: String, phone: String, email: String },
   items: [itemSchema],
   subtotal: Number,
@@ -48,6 +50,8 @@ const schema = new mongoose.Schema({
     reference: { type: String, index: true, sparse: true },
     currency: { type: String, default: 'KES' },
     channel: String,
+    // Payment destination can differ from the customer's delivery/contact number.
+    phone: { type: String, trim: true, maxlength: 20 },
     initiatedAt: Date,
     lastVerifiedAt: Date,
     failureReason: { type: String, maxlength: 300 },

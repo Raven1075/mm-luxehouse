@@ -109,3 +109,4 @@ test('catalogue products expose associated Brand records while preserving legacy
   assert.strictEqual(legacy.brand, 'SEIKO');
   assert.strictEqual(legacy.brandId, null);
 });
+

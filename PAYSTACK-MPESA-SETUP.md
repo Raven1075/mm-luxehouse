@@ -23,9 +23,10 @@ Set these on the existing Render backend service:
 ```env
 PAYSTACK_ENABLED=true
 PAYSTACK_SECRET_KEY=sk_test_REPLACE_WITH_TEST_SECRET
+PAYSTACK_WEBHOOK_SECRET=whsec_REPLACE_WITH_DASHBOARD_WEBHOOK_SECRET
 ```
 
-Do not add the secret to the frontend, source control, ZIP archive, or chat. The backend uses the Paystack secret key to validate the `x-paystack-signature` HMAC-SHA512 webhook signature; there is no separate webhook signing secret in this implementation.
+Do not add either secret to the frontend, source control, ZIP archive, or chat. `PAYSTACK_WEBHOOK_SECRET` is the webhook signing secret generated/displayed by Paystack for the webhook endpoint; it is distinct from the API secret key. The backend validates the modern timestamped `Paystack-Signature` header with a 300-second tolerance and constant-time comparison. The deprecated `X-Paystack-Signature` header remains supported as a temporary compatibility fallback using `PAYSTACK_SECRET_KEY`. Configure the new webhook secret in Render before relying on modern signatures.
 
 For test mode, use the `sk_test_...` key. After all test transactions pass, replace it with the live `sk_live_...` key. Keep `PAYSTACK_ENABLED=true` only when the desired key is present and the merchant account has M-Pesa activated.
 
@@ -45,7 +46,7 @@ Paystack's M-Pesa STK flow requires customer authorization on the handset and ha
 
 ## Test checklist
 
-- [ ] Render test secret is configured; no live key used during testing.
+- [ ] Render test API secret and `PAYSTACK_WEBHOOK_SECRET` are configured; no live key used during testing.
 - [ ] `PAYSTACK_ENABLED=true` and `/api/orders/payment-config` returns `mpesaOnlineEnabled: true`.
 - [ ] Checkout shows M-Pesa only for known delivery locations with a confirmed fee.
 - [ ] Eligible Nairobi direct-delivery locations still show pay-on-delivery.
@@ -58,7 +59,7 @@ Paystack's M-Pesa STK flow requires customer authorization on the handset and ha
 - [ ] A verified successful payment opens the existing order confirmation screen.
 - [ ] Failed payment shows Retry M-Pesa and reuses the same order number.
 - [ ] A slow/uncertain payment can be checked again; a second charge is blocked while the first attempt remains pending.
-- [ ] Duplicate webhook does not double-update or release stock twice.
+- [ ] Duplicate webhook does not double-update or release stock twice; webhook events are durably recorded and retried after transient failures or process restarts.
 - [ ] Incorrect amount, currency, reference or channel does not mark an order paid.
 - [ ] Admin cannot manually mark a Paystack order paid or dispatch it before verified payment.
 - [ ] A delayed/missed webhook is reconciled through Verify Transaction after 180 seconds.

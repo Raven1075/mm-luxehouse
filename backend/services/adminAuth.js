@@ -25,7 +25,7 @@ async function hashPassword(password) {
 }
 
 async function verifyPassword(password, encoded) {
-  if (typeof password !== 'string' || typeof encoded !== 'string') return false;
+  if (typeof password !== 'string' || password.length > 256 || typeof encoded !== 'string') return false;
   const [algorithm, salt, expected] = encoded.split('$');
   if (algorithm !== 'scrypt' || !salt || !expected) return false;
   const actual = await scrypt(password, salt, 64);

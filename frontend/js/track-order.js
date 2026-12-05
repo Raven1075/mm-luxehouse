@@ -13,6 +13,7 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const date = value => value ? new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(value)) : '';
   let credentials = null;
+  let accessToken = null;
   let pollTimer = null;
   let requestInFlight = false;
   let lastUpdated = null;
@@ -53,7 +54,7 @@
   }
 
   async function lookup({ silent = false } = {}) {
-    if (!credentials || requestInFlight || (document.hidden && silent)) return;
+    if ((!credentials && !accessToken) || requestInFlight || (document.hidden && silent)) return;
     requestInFlight = true;
     if (!silent) {
       errorBox.hidden = true;
@@ -61,9 +62,9 @@
       button.textContent = 'Checking order…';
     }
     try {
-      const response = await fetch(window.MM_CONFIG.apiUrl('/api/orders/track'), {
+      const response = await fetch(window.MM_CONFIG.apiUrl(accessToken ? '/api/orders/track/access' : '/api/orders/track'), {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(credentials), cache: 'no-store'
+        body: JSON.stringify(accessToken ? { token: accessToken } : credentials), cache: 'no-store', referrerPolicy: 'no-referrer'
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -97,7 +98,9 @@
   }
   function clearSession() {
     credentials = null;
+    accessToken = null;
     try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+    if (window.location.hash) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     stopPolling();
     refreshNote.hidden = true;
     form.hidden = false;
@@ -120,15 +123,26 @@
   // periodic checks while it remains open. Session storage survives refreshes
   // but is cleared when the tab/session ends.
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && credentials) lookup({ silent: true });
+    if (!document.hidden && (credentials || accessToken)) lookup({ silent: true });
   });
   window.addEventListener('pageshow', () => {
-    if (credentials && !result.hidden) lookup({ silent: true });
+    if ((credentials || accessToken) && !result.hidden) lookup({ silent: true });
   });
+
+  // Email links carry a 256-bit bearer token in the URL fragment. Fragments are
+  // not sent in HTTP requests or referrer headers; only this script submits it
+  // to the dedicated read-only access endpoint.
+  const tokenMatch = String(window.location.hash || '').match(/^#token=([A-Za-z0-9_-]{43})$/);
+  if (tokenMatch) {
+    accessToken = tokenMatch[1];
+    form.hidden = true;
+    errorBox.hidden = true;
+    lookup();
+  }
 
   try {
     const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-    if (saved && typeof saved.orderNumber === 'string' && typeof saved.contact === 'string') {
+    if (!accessToken && saved && typeof saved.orderNumber === 'string' && typeof saved.contact === 'string') {
       credentials = saved;
       orderInput.value = saved.orderNumber;
       contactInput.value = saved.contact;
