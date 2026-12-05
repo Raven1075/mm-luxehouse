@@ -98,6 +98,17 @@ app.use('/api/admin/customers', requireDatabase, require('./middleware/adminAuth
 app.use('/api/admin', requireDatabase, require('./middleware/adminAuth').requireAdmin, require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ message: 'Not found.' }));
 
+// The public /admin route intentionally serves an isolated, fictional decoy UI.
+// The real Admin is hosted separately and is not referenced from this route.
+app.get(['/admin', '/admin/'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  res.sendFile(path.join(frontendDir, 'admin.html'));
+});
+
 // Serve WebP and Brotli sidecars when the browser supports them.
 app.use(optimizedAssets(frontendDir));
 app.use(express.static(frontendDir, {
