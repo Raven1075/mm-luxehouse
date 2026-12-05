@@ -407,8 +407,10 @@
     confirmation.innerHTML = `<p class="eyebrow">ORDER RECEIVED</p><h2>Thank you, ${first}.</h2><p class="confirm-number">Order number <strong>${esc(order.orderNumber)}</strong></p><p class="confirm-text">${esc(paymentText(order))}</p>`
       + `<div class="confirm-total"><span>Order total</span><strong>${formatMoney(order.total)}${order.delivery.feePending ? ' + delivery' : ''}</strong></div>`
       + `<div class="confirm-actions"><button type="button" class="btn btn-primary" id="printReceipt">Print receipt <span>↗</span></button><a class="btn btn-outline" href="products.html" id="keepShopping">Continue shopping <span>↗</span></a></div>`
-      + `<a class="card-link" href="track-order.html">Track this order</a>`
-      + `<a class="card-link" target="_blank" rel="noopener" href="https://wa.me/254790056640?text=${encodeURIComponent(`Hello M&M Luxe House, my order number is ${order.orderNumber}.`)}">Message us about this order</a>`;
+      + `<div class="confirm-contact-actions" aria-label="Order support actions">`
+      + `<a class="btn btn-primary" href="track-order.html">Track this order <span aria-hidden="true">→</span></a>`
+      + `<a class="btn btn-outline" target="_blank" rel="noopener" href="https://wa.me/254790056640?text=${encodeURIComponent(`Hello M&M Luxe House, my order number is ${order.orderNumber}.`)}">Message us <span aria-hidden="true">↗</span></a>`
+      + `</div>`;
     confirmation.hidden = false;
     receipt.innerHTML = receiptHtml(order);
     window.scrollTo({ top: 0 });
