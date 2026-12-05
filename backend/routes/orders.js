@@ -190,6 +190,106 @@ router.get('/payment-status/:orderNumber', trackingLimiter, async (req, res, nex
   } catch (error) { next(error); }
 });
 
+
+// Retry an M-Pesa charge on an existing order. A new charge is only created
+// after Paystack confirms the previous reference did not succeed.
+router.post('/payment-retry/:orderNumber', createOrderLimiter, async (req, res, next) => {
+  let claimedOrder = null;
+  let reserved = [];
+  let chargeRequestStarted = false;
+  try {
+    if (!paystack.isConfigured()) return res.status(503).json({ message: 'Online M-Pesa payments are temporarily unavailable.' });
+    const orderNumber = normalizeOrderNumber(req.params.orderNumber);
+    const phone = normalizePhone(req.body?.phone);
+    if (!orderNumber || !phone) return res.status(400).json({ message: 'Valid order number and checkout phone are required.' });
+
+    let order = await Order.findOne({ orderNumber, 'payment.method': 'paystack' });
+    if (!order || normalizePhone(order.customer?.phone) !== phone) {
+      return res.status(404).json({ message: 'We could not find this order. Check the order number and phone number.' });
+    }
+    if (order.payment.status === 'paid') return res.json({ paymentStatus: 'paid', orderNumber });
+    if (['cancelled', 'delivered'].includes(order.status)) {
+      return res.status(409).json({ message: 'This order can no longer accept a payment retry. Contact the shop for assistance.' });
+    }
+    if (order.payment.status === 'pending' && order.payment.reference) {
+      try {
+        const transaction = await paystack.verifyTransaction(order.payment.reference);
+        await applyVerifiedPaystackTransaction(order, transaction);
+      } catch (error) {
+        console.warn('[paystack] retry reconciliation failed:', error.message);
+      }
+      order = await Order.findById(order._id);
+      if (order.payment.status === 'paid') return res.json({ paymentStatus: 'paid', orderNumber });
+      if (order.payment.status !== 'failed') {
+        return res.status(409).json({ paymentStatus: 'pending', message: 'The previous payment is still being processed. Check your phone or try checking again shortly; a second charge has not been started.' });
+      }
+    }
+    if (order.payment.status !== 'failed') {
+      return res.status(409).json({ paymentStatus: order.payment.status, message: 'This order is not currently eligible for a payment retry.' });
+    }
+
+    // Atomically claim the failed order so simultaneous taps cannot create
+    // multiple STK requests or reserve inventory more than once.
+    const newReference = `mmlh-${order.orderNumber.toLowerCase()}-${crypto.randomBytes(5).toString('hex')}`;
+    claimedOrder = await Order.findOneAndUpdate(
+      { _id: order._id, 'payment.method': 'paystack', 'payment.status': 'failed' },
+      { $set: { 'payment.status': 'pending', 'payment.reference': newReference, 'payment.initiatedAt': new Date(), 'payment.lastVerifiedAt': null, 'payment.failureReason': '' } },
+      { new: true }
+    );
+    if (!claimedOrder) return res.status(409).json({ message: 'A payment retry is already in progress. Refresh the payment status.' });
+
+    reserved = await reserveInventory((claimedOrder.items || []).map(item => ({ productId: item.productId, qty: Number(item.qty) || 0 })), claimedOrder.shopId || null);
+    if (reserved === false) {
+      await Order.updateOne({ _id: claimedOrder._id, 'payment.reference': newReference, 'payment.status': 'pending' }, { $set: { 'payment.status': 'failed', 'payment.failureReason': 'Stock is no longer available.' } });
+      return res.status(409).json({ message: 'Some items are no longer available. Contact us to arrange your order.' });
+    }
+
+    try {
+      chargeRequestStarted = true;
+      const charge = await paystack.initiateMpesaCharge({
+        amountKes: claimedOrder.total,
+        phone: claimedOrder.customer.phone,
+        email: claimedOrder.customer.email,
+        orderNumber: claimedOrder.orderNumber,
+        reference: newReference
+      });
+      if (charge.reference !== newReference) throw new Error('Paystack returned a different transaction reference.');
+      if (['failed', 'timeout'].includes(charge.status.toLowerCase())) {
+        await Order.updateOne({ _id: claimedOrder._id, 'payment.reference': newReference, 'payment.status': 'pending' }, { $set: { 'payment.status': 'failed', 'payment.failureReason': charge.displayText.slice(0, 300) } });
+        await releaseInventory(reserved, claimedOrder.shopId || null);
+        return res.status(502).json({ paymentStatus: 'failed', message: 'Paystack could not start the payment. You can try again.' });
+      }
+      if (charge.status.toLowerCase() === 'success') {
+        const transaction = await paystack.verifyTransaction(newReference);
+        await applyVerifiedPaystackTransaction(claimedOrder, transaction);
+        const refreshed = await Order.findById(claimedOrder._id).select('payment.status').lean();
+        if (refreshed?.payment?.status === 'paid') return res.json({ paymentStatus: 'paid', orderNumber });
+      }
+      return res.status(202).json({ paymentStatus: 'pending', orderNumber, paymentInstruction: charge.displayText });
+    } catch (error) {
+      if (error.providerRejected) {
+        await Order.updateOne({ _id: claimedOrder._id, 'payment.reference': newReference, 'payment.status': 'pending' }, { $set: { 'payment.status': 'failed', 'payment.failureReason': error.message.slice(0, 300) } });
+        await releaseInventory(reserved, claimedOrder.shopId || null);
+        return res.status(502).json({ paymentStatus: 'failed', message: 'The payment request could not be started. Please try again.' });
+      }
+      // An uncertain network result must stay pending to prevent duplicate charges.
+      console.warn('[paystack] retry charge outcome uncertain:', error.message);
+      return res.status(202).json({ paymentStatus: 'pending', orderNumber, message: 'We could not confirm whether a new prompt was sent. Check your phone before retrying again.' });
+    }
+  } catch (error) {
+    if (claimedOrder && !chargeRequestStarted) {
+      await Order.updateOne(
+        { _id: claimedOrder._id, 'payment.status': 'pending' },
+        { $set: { 'payment.status': 'failed', 'payment.failureReason': 'Could not prepare the payment retry.' } }
+      ).catch(() => {});
+      if (Array.isArray(reserved) && reserved.length) await releaseInventory(reserved, claimedOrder.shopId || null).catch(() => {});
+    }
+    // Once the provider request has started, preserve pending state on uncertain
+    // failures to avoid issuing a second charge while the first may be in flight.
+    next(error);
+  }
+});
+
 router.post('/', createOrderLimiter, async (req, res, next) => {
   let reserved = [];
   let createdOrder = null;
@@ -270,12 +370,13 @@ router.post('/', createOrderLimiter, async (req, res, next) => {
           createdOrder.payment.failureReason = error.message.slice(0, 300);
           await createdOrder.save();
           await releaseInventory(reserved);
-          return res.status(502).json({ message: 'Paystack could not start the M-Pesa request. No payment has been confirmed. Please try again.' });
-        }
+          paymentInstruction = 'The M-Pesa request could not be started. No payment was taken. Use Retry M-Pesa below to try again.';
+        } else {
         // A network timeout can happen after the provider has accepted a charge.
         // Keep the order pending and stock reserved; never risk a duplicate charge.
         console.error('[paystack] charge outcome uncertain:', error.message);
         paymentInstruction = 'We could not confirm whether the M-Pesa prompt was sent. Check your phone before trying again. Keep your order number and contact support if no prompt arrives.';
+        }
       }
     }
 

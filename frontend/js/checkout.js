@@ -299,8 +299,12 @@
       const data = await response.json().catch(() => ({}));
       if (response.status === 201) {
         if (data.paymentInstruction) data.order.paymentInstruction = data.paymentInstruction;
-        showConfirmation(data.order);
-        if (data.order.payment?.method === 'paystack' && data.order.payment?.status !== 'paid' && data.order.payment?.status !== 'failed') monitorPaystackPayment(data.order);
+        if (data.order.payment?.method === 'paystack' && data.order.payment?.status !== 'paid') {
+          showPaymentPending(data.order);
+          if (data.order.payment?.status !== 'failed') monitorPaystackPayment(data.order);
+        } else {
+          showConfirmation(data.order);
+        }
         return;
       }
       if (response.status === 400 && data.errors) applyErrors(data.errors);
@@ -320,6 +324,81 @@
       : order.delivery.feePending ? `We’ll contact you on ${order.customer.phone} to confirm the delivery fee. You’ll pay by M-Pesa once it’s agreed.`
       : `We’ll send M-Pesa payment details to ${order.customer.phone}. Your order is prepared once payment is received.`;
 
+  function showPaymentPending(order, timedOut = false) {
+    sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
+    if (cart.length) { cart = []; saveCart(); }
+    form.hidden = true; summary.hidden = true; emptyState.hidden = true;
+    const failed = order.payment?.status === 'failed';
+    const first = esc((order.customer?.name || 'Customer').split(' ')[0]);
+    const message = failed
+      ? 'The M-Pesa payment was not completed. You can try again using the same order.'
+      : timedOut
+        ? 'We have not received a final payment result yet. Check your phone. Use the button below to check again; if the previous attempt failed, a new prompt can be requested.'
+        : (order.paymentInstruction || 'Check your phone for the M-Pesa prompt and approve the payment. Your order will be confirmed only after payment is verified.');
+    confirmation.innerHTML = `<p class="eyebrow">${failed ? 'PAYMENT NOT COMPLETED' : 'PAYMENT PENDING'}</p><h2>${failed ? 'Payment unsuccessful' : `Payment in progress, ${first}.`}</h2><p class="confirm-number">Order number <strong>${esc(order.orderNumber)}</strong></p><p class="confirm-text">${esc(message)}</p>`
+      + `<div class="confirm-total"><span>Amount due</span><strong>${formatMoney(order.total)}</strong></div>`
+      + `<div class="confirm-actions"><button type="button" class="btn btn-primary" id="paymentStatusAction">${failed ? 'Retry M-Pesa' : 'Check payment status'}</button><a class="btn btn-outline" href="products.html" id="keepShopping">Continue shopping</a></div>`
+      + `<p class="confirm-text" id="paymentActionFeedback" role="status" aria-live="polite"></p>`
+      + `<a class="card-link" target="_blank" rel="noopener" href="https://wa.me/254790056640?text=${encodeURIComponent(`Hello M&M Luxe House, I need help with order ${order.orderNumber}.`)}">Get help with this payment</a>`;
+    confirmation.hidden = false;
+    receipt.innerHTML = receiptHtml(order);
+    window.scrollTo({ top: 0 });
+    $('#paymentStatusAction').addEventListener('click', () => reconcileOrRetryPayment(order));
+    $('#keepShopping').addEventListener('click', () => sessionStorage.removeItem(LAST_ORDER_KEY));
+  }
+
+  async function reconcileOrRetryPayment(order) {
+    const button = $('#paymentStatusAction');
+    const feedback = $('#paymentActionFeedback');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Checking…';
+    if (feedback) feedback.textContent = '';
+    try {
+      const url = window.MM_CONFIG.apiUrl(`/api/orders/payment-retry/${encodeURIComponent(order.orderNumber)}`);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: order.customer.phone })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (data.paymentStatus === 'paid') {
+        order.payment.status = 'paid';
+        showConfirmation(order);
+        return;
+      }
+      if (data.paymentStatus === 'pending' && response.status === 202) {
+        order.payment.status = 'pending';
+        order.paymentInstruction = data.paymentInstruction || data.message || 'Check your phone for the M-Pesa prompt.';
+        sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
+        showPaymentPending(order);
+        monitorPaystackPayment(order);
+        return;
+      }
+      if (data.paymentStatus === 'pending') {
+        order.payment.status = 'pending';
+        order.paymentInstruction = data.message || 'The previous payment is still processing. Check again shortly.';
+        showPaymentPending(order, true);
+        monitorPaystackPayment(order);
+        return;
+      }
+      if (response.status === 502 || data.paymentStatus === 'failed') {
+        order.payment.status = 'failed';
+        order.payment.failureReason = data.message || 'Payment was not completed.';
+        sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
+        showPaymentPending(order);
+        return;
+      }
+      if (feedback) feedback.textContent = data.message || 'We could not check the payment. Please try again.';
+      button.textContent = order.payment.status === 'failed' ? 'Retry M-Pesa' : 'Check payment status';
+    } catch (_) {
+      if (feedback) feedback.textContent = 'Could not reach the payment server. Check your connection and try again.';
+      button.textContent = order.payment.status === 'failed' ? 'Retry M-Pesa' : 'Check payment status';
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  }
+
   function showConfirmation(order) {
     sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
     if (cart.length) { cart = []; saveCart(); }
@@ -337,33 +416,35 @@
     $('#keepShopping').addEventListener('click', () => sessionStorage.removeItem(LAST_ORDER_KEY));
   }
 
+  const activePaymentMonitors = new Set();
   async function monitorPaystackPayment(order) {
-    const message = confirmation.querySelector('.confirm-text');
+    if (activePaymentMonitors.has(order.orderNumber)) return;
+    activePaymentMonitors.add(order.orderNumber);
     const started = Date.now();
-    while (Date.now() - started < 210000 && document.visibilityState !== 'unloaded') {
-      await new Promise(resolve => setTimeout(resolve, 5000));
-      try {
-        const url = window.MM_CONFIG.apiUrl(`/api/orders/payment-status/${encodeURIComponent(order.orderNumber)}?phone=${encodeURIComponent(order.customer.phone)}`);
-        const response = await fetch(url, { cache: 'no-store' });
-        if (!response.ok) continue;
-        const data = await response.json();
-        if (data.paymentStatus === 'paid') {
-          order.payment.status = 'paid';
-          sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
-          if (message) message.textContent = paymentText(order);
-          receipt.innerHTML = receiptHtml(order);
-          return;
-        }
-        if (data.paymentStatus === 'failed') {
-          order.payment.status = 'failed';
-          sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order));
-          if (message) message.textContent = paymentText(order);
-          receipt.innerHTML = receiptHtml(order);
-          return;
-        }
-      } catch (_) { /* Keep the pending state; webhook confirmation may still arrive. */ }
+    try {
+      while (Date.now() - started < 210000 && document.visibilityState !== 'unloaded') {
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        try {
+          const url = window.MM_CONFIG.apiUrl(`/api/orders/payment-status/${encodeURIComponent(order.orderNumber)}?phone=${encodeURIComponent(order.customer.phone)}`);
+          const response = await fetch(url, { cache: 'no-store' });
+          if (!response.ok) continue;
+          const data = await response.json();
+          if (data.paymentStatus === 'paid') {
+            order.payment.status = 'paid';
+            showConfirmation(order);
+            return;
+          }
+          if (data.paymentStatus === 'failed') {
+            order.payment.status = 'failed';
+            showPaymentPending(order);
+            return;
+          }
+        } catch (_) { /* Keep pending; webhook or another status check may confirm later. */ }
+      }
+      if (order.payment.status === 'pending') showPaymentPending(order, true);
+    } finally {
+      activePaymentMonitors.delete(order.orderNumber);
     }
-    if (message && order.payment.status === 'pending') message.textContent = 'Payment is still awaiting confirmation. If you approved the M-Pesa prompt, you can check this order again shortly or contact us with your order number.';
   }
 
   function receiptHtml(order) {
@@ -424,7 +505,15 @@
 
     let last = null;
     try { last = JSON.parse(sessionStorage.getItem(LAST_ORDER_KEY) || 'null'); } catch { last = null; }
-    if (!cart.length && last) { showConfirmation(last); if (last.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(last.payment.status)) monitorPaystackPayment(last); return; }
+    if (!cart.length && last) {
+      if (last.payment?.method === 'paystack' && last.payment.status !== 'paid') {
+        showPaymentPending(last);
+        if (last.payment.status !== 'failed') monitorPaystackPayment(last);
+      } else {
+        showConfirmation(last);
+      }
+      return;
+    }
     if (cart.length && last) sessionStorage.removeItem(LAST_ORDER_KEY);
     if (!cart.length) { emptyState.hidden = false; return; }
     form.hidden = false; summary.hidden = false;

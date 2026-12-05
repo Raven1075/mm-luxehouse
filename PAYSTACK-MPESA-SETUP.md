@@ -12,7 +12,9 @@
 - The order remains unpaid until a signed webhook is received and the transaction is independently verified with Paystack.
 - Verification checks the transaction reference, success status, KES currency, exact amount and mobile-money channel.
 - Webhook processing is idempotent. Paystack orders cannot be manually marked paid in Admin.
+- Creating an online-payment order does not show the successful order-confirmation screen. Checkout shows a payment-pending state until the backend verifies payment as paid.
 - The checkout polls the order's payment status. After 180 seconds, the backend can call Verify Transaction if no webhook has updated the order.
+- Failed payments show a Retry M-Pesa action on the existing order. Retry first reconciles the previous Paystack reference; it starts a new charge only after the previous attempt is confirmed unsuccessful. A pending/uncertain attempt cannot be charged again until its result is known.
 
 ## Render environment variables
 
@@ -52,6 +54,10 @@ Paystack's M-Pesa STK flow requires customer authorization on the handset and ha
 - [ ] M-Pesa STK prompt is sent to the entered Kenyan phone number.
 - [ ] Successful payment updates the order to `paid` only after webhook signature and transaction verification.
 - [ ] Failed/abandoned payment changes status to `failed` and releases reserved stock once.
+- [ ] Pending M-Pesa orders do not display the successful Order Received confirmation.
+- [ ] A verified successful payment opens the existing order confirmation screen.
+- [ ] Failed payment shows Retry M-Pesa and reuses the same order number.
+- [ ] A slow/uncertain payment can be checked again; a second charge is blocked while the first attempt remains pending.
 - [ ] Duplicate webhook does not double-update or release stock twice.
 - [ ] Incorrect amount, currency, reference or channel does not mark an order paid.
 - [ ] Admin cannot manually mark a Paystack order paid or dispatch it before verified payment.
@@ -60,6 +66,6 @@ Paystack's M-Pesa STK flow requires customer authorization on the handset and ha
 
 ## Operational notes
 
-- A network timeout during charge creation is treated as an uncertain result, not a definitive failure. The locally generated reference is stored before the request so a later webhook or Verify Transaction can reconcile it. The customer is told not to submit a duplicate order immediately.
+- A network timeout during charge creation is treated as an uncertain result, not a definitive failure. The locally generated reference is stored before the request so a later webhook or Verify Transaction can reconcile it. The customer is shown a payment-pending screen; the check action reconciles the existing reference before permitting a retry.
 - Orders with unlisted locations are not charged until their delivery fee is known. A future enhancement can let staff confirm the fee and then issue a payment request from the Admin order screen.
 - M-Pesa refunds are handled through Paystack support according to its Kenya M-Pesa refund process; this build does not initiate automated M-Pesa refunds.
