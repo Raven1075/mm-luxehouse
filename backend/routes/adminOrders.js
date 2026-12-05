@@ -134,6 +134,32 @@ router.patch('/:id', requirePermission('orders:manage'), async (req, res, next) 
   } catch (error) { next(error); }
 });
 
+router.patch('/:id/tracking', requirePermission('orders:manage'), async (req, res, next) => {
+  try {
+    const order = await Order.findOne({ _id: req.params.id, ...shopDataScope(req) });
+    if (!order) return res.status(404).json({ message: 'Order not found.' });
+    const body = req.body || {};
+    const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
+    const courierName = clean(body.courierName, 100);
+    const trackingReference = clean(body.trackingReference, 100);
+    const customerUpdate = clean(body.customerUpdate, 300);
+    const trackingUrl = clean(body.trackingUrl, 500);
+    if (trackingUrl) {
+      let parsed;
+      try { parsed = new URL(trackingUrl); } catch (_) { return res.status(400).json({ message: 'Enter a valid tracking URL.' }); }
+      if (!['https:', 'http:'].includes(parsed.protocol)) return res.status(400).json({ message: 'Tracking links must use HTTP or HTTPS.' });
+    }
+    order.delivery = order.delivery || {};
+    order.delivery.courierName = courierName;
+    order.delivery.trackingReference = trackingReference;
+    order.delivery.trackingUrl = trackingUrl;
+    order.delivery.customerUpdate = customerUpdate;
+    await order.save();
+    await audit(req, 'order.tracking_updated', 'Order', order._id, { courierName: !!courierName, trackingReference: !!trackingReference, trackingUrl: !!trackingUrl, customerUpdate: !!customerUpdate });
+    res.json({ order: order.toObject() });
+  } catch (error) { next(error); }
+});
+
 router.post('/:id/notes', requirePermission('orders:manage'), async (req, res, next) => {
   try {
     const order = await Order.findOne({ _id: req.params.id, ...shopDataScope(req) });

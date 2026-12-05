@@ -32,6 +32,67 @@ function newOrderNumber() {
   return `MM-${day}-${suffix}`;
 }
 
+const CUSTOMER_STATUS = [
+  { key: 'new', label: 'Order placed', description: 'We have received your order.' },
+  { key: 'confirmed', label: 'Order confirmed', description: 'Your order has been confirmed.' },
+  { key: 'processing', label: 'Processing', description: 'Your order is being prepared.' },
+  { key: 'dispatched', label: 'Dispatched', description: 'Your order has left us.' },
+  { key: 'delivered', label: 'Delivered', description: 'Your order has been delivered.' }
+];
+
+function normalizePhone(value) {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = `254${digits.slice(1)}`;
+  else if (digits.length === 9) digits = `254${digits}`;
+  return digits;
+}
+
+// Public order lookup. Customers must provide both their order number and
+// the email address or phone number used at checkout. Never return private
+// delivery addresses, payment references, internal notes, or customer details.
+router.post('/track', limiter, async (req, res, next) => {
+  try {
+    const orderNumber = typeof req.body?.orderNumber === 'string' ? req.body.orderNumber.trim().toUpperCase().slice(0, 32) : '';
+    const contact = typeof req.body?.contact === 'string' ? req.body.contact.trim().slice(0, 120) : '';
+    if (!orderNumber || !contact) return res.status(400).json({ message: 'Enter your order number and checkout email or phone number.' });
+    const order = await Order.findOne({ orderNumber }).select('orderNumber customer status createdAt updatedAt statusHistory delivery.courierName delivery.trackingReference delivery.trackingUrl delivery.customerUpdate').lean();
+    const emailMatch = contact.includes('@') && String(order?.customer?.email || '').trim().toLowerCase() === contact.toLowerCase();
+    const phoneMatch = !contact.includes('@') && normalizePhone(order?.customer?.phone) === normalizePhone(contact) && normalizePhone(contact).length >= 9;
+    if (!order || (!emailMatch && !phoneMatch)) return res.status(404).json({ message: 'We could not find an order with those details. Check them and try again.' });
+
+    const history = new Map();
+    for (const entry of order.statusHistory || []) {
+      if (entry.to && entry.createdAt) history.set(entry.to, entry.createdAt);
+    }
+    const steps = CUSTOMER_STATUS.map((step, index) => {
+      const currentIndex = CUSTOMER_STATUS.findIndex(item => item.key === order.status);
+      const cancelled = order.status === 'cancelled';
+      const done = !cancelled && currentIndex >= index;
+      let at = step.key === 'new' ? order.createdAt : history.get(step.key) || null;
+      return { key: step.key, label: step.label, description: step.description, completed: done, current: !cancelled && order.status === step.key, at: done ? at : null };
+    });
+    const payload = {
+      orderNumber: order.orderNumber,
+      status: order.status,
+      placedAt: order.createdAt,
+      updatedAt: order.updatedAt,
+      steps,
+      cancelled: order.status === 'cancelled',
+      statusUpdatedAt: history.get(order.status) || order.updatedAt
+    };
+    if (order.status === 'dispatched' || order.status === 'delivered') {
+      payload.delivery = {
+        courierName: order.delivery?.courierName || null,
+        trackingReference: order.delivery?.trackingReference || null,
+        trackingUrl: order.delivery?.trackingUrl || null,
+        customerUpdate: order.delivery?.customerUpdate || null
+      };
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json({ order: payload });
+  } catch (error) { next(error); }
+});
+
 router.post('/', limiter, async (req, res, next) => {
   try {
     const [rows, settings, catalogue] = await Promise.all([DeliveryLocation.find({ active: true }).lean(), loadSettings(), loadStorefrontCatalogue()]);

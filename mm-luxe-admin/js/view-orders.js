@@ -197,6 +197,32 @@
         gps ? [h('dt', null, 'GPS'), h('dd', null, gps)] : null));
     }
 
+    function trackingCard() {
+      const delivery = order.delivery || {};
+      if (!canManage) return h('div', { class: 'card card-pad' }, h('h3', { class: 'mb' }, 'Customer tracking details'),
+        h('p', { class: 'muted small' }, delivery.courierName || delivery.trackingReference ? [delivery.courierName, delivery.trackingReference].filter(Boolean).join(' · ') : 'No courier details added.'),
+        delivery.trackingUrl ? h('a', { href: delivery.trackingUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open tracking link') : null,
+        delivery.customerUpdate ? h('p', null, delivery.customerUpdate) : null);
+      const courier = h('input', { type: 'text', maxlength: '100', value: delivery.courierName || '', placeholder: 'e.g. G4S, Fargo Courier' });
+      const reference = h('input', { type: 'text', maxlength: '100', value: delivery.trackingReference || '', placeholder: 'Courier tracking reference' });
+      const url = h('input', { type: 'url', maxlength: '500', value: delivery.trackingUrl || '', placeholder: 'https://courier.example/track/…' });
+      const update = h('textarea', { maxlength: '300', rows: '2', placeholder: 'Optional update visible to the customer' }, delivery.customerUpdate || '');
+      const save = h('button', { class: 'btn block', type: 'button', onclick: async event => {
+        event.currentTarget.disabled = true;
+        try {
+          await MM.api('PATCH', `/api/admin/orders/${order._id}/tracking`, { body: { courierName: courier.value, trackingReference: reference.value, trackingUrl: url.value, customerUpdate: update.value } });
+          ui.toast('Customer tracking details saved.');
+          await refresh();
+        } catch (error) { ui.toast(error.message, 'bad'); event.currentTarget.disabled = false; }
+      } }, 'Save tracking details');
+      return h('div', { class: 'card card-pad' }, h('h3', { class: 'mb' }, 'Customer tracking details'),
+        h('p', { class: 'muted small' }, 'Optional details appear to the customer once the order is dispatched.'),
+        ui.field({ label: 'Courier / delivery partner', control: courier }),
+        ui.field({ label: 'Tracking reference', control: reference }),
+        ui.field({ label: 'Courier tracking link', control: url }),
+        ui.field({ label: 'Customer update', control: update }), save);
+    }
+
     function draw() {
       host.replaceChildren(
         h('div', { class: 'page-head' }, h('div', null,
@@ -204,7 +230,7 @@
           h('h1', null, order.orderNumber),
           h('p', null, `Placed ${MM.when(order.createdAt)}`)),
           h('div', { class: 'actions' }, MM.statusBadge(order.status), MM.paymentBadge(order.payment.status))),
-        h('div', { class: 'split' }, h('div', { class: 'stack' }, itemsCard(), h('div', { class: 'grid cols-2' }, customerCard(), deliveryCard()), notesCard()),
+        h('div', { class: 'split' }, h('div', { class: 'stack' }, itemsCard(), h('div', { class: 'grid cols-2' }, customerCard(), deliveryCard()), trackingCard(), notesCard()),
           h('div', { class: 'stack' }, actionsCard(), paymentCard(), timelineCard())));
     }
     draw();

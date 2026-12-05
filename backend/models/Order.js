@@ -34,6 +34,10 @@ const schema = new mongoose.Schema({
     feePending: { type: Boolean, default: false },
     source: { type: String, enum: ['gps', 'search', 'manual'] },
     estate: String, street: String, landmark: String, instructions: String,
+    courierName: { type: String, trim: true, maxlength: 100 },
+    trackingReference: { type: String, trim: true, maxlength: 100 },
+    trackingUrl: { type: String, trim: true, maxlength: 500 },
+    customerUpdate: { type: String, trim: true, maxlength: 300 },
     gps: { latitude: Number, longitude: Number, accuracy: Number }
   },
   total: Number,
