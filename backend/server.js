@@ -17,6 +17,19 @@ const allowedOrigins = (process.env.ADMIN_ORIGINS || '')
   .filter(Boolean);
 
 app.disable('x-powered-by');
+// Render terminates TLS at one trusted ingress proxy. This makes req.ip reflect
+// the originating client for rate limiting and req.secure reflect HTTPS.
+app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  if (req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+  next();
+});
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   // Same-origin requests and non-browser clients need no CORS grant. Cross-origin

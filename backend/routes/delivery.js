@@ -6,6 +6,8 @@ const { matchGpsToDeliveryArea } = require('../services/deliveryGeocoder');
 const { seedDeliveryLocations } = require('../services/seed');
 
 const router = express.Router();
+const { createRateLimiter } = require('../middleware/rateLimit');
+const gpsMatchLimiter = createRateLimiter({ key: 'gps-match', limit: 20, windowSeconds: 600, message: 'Too many location checks. Please wait a few minutes and try again.' });
 
 router.get('/locations', async (req, res, next) => {
   try {
@@ -29,7 +31,7 @@ router.get('/locations', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/match-gps', async (req, res, next) => {
+router.post('/match-gps', gpsMatchLimiter, async (req, res, next) => {
   try {
     const { latitude, longitude, accuracy } = req.body || {};
     const settings = await loadSettings();

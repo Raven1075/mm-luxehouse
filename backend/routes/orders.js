@@ -15,25 +15,10 @@ const { sendOrderPushNotifications } = require('../services/orderPushNotificatio
 const { normalizeOrderNumber } = require('../services/orderTracking');
 
 const router = express.Router();
+const { createRateLimiter } = require('../middleware/rateLimit');
 
-// Keep order creation tightly rate-limited. Tracking has its own slightly
-// higher allowance so automatic status refreshes do not block checkout.
-const hits = new Map();
-const trackingHits = new Map();
-function createOrderLimiter(req, res, next) {
-  const now = Date.now();
-  const recent = (hits.get(req.ip) || []).filter(time => now - time < 600000);
-  if (recent.length >= 12) return res.status(429).json({ error: 'too_many_requests', message: 'Too many attempts. Please wait a few minutes and try again.' });
-  recent.push(now); hits.set(req.ip, recent);
-  next();
-}
-function trackingLimiter(req, res, next) {
-  const now = Date.now();
-  const recent = (trackingHits.get(req.ip) || []).filter(time => now - time < 600000);
-  if (recent.length >= 600) return res.status(429).json({ error: 'too_many_requests', message: 'Too many tracking refreshes. Please wait a few minutes and try again.' });
-  recent.push(now); trackingHits.set(req.ip, recent);
-  next();
-}
+const createOrderLimiter = createRateLimiter({ key: 'order-create', limit: 12, windowSeconds: 600, message: 'Too many order attempts. Please wait a few minutes and try again.' });
+const trackingLimiter = createRateLimiter({ key: 'order-track', limit: 30, windowSeconds: 600, message: 'Too many tracking attempts. Please wait a few minutes and try again.' });
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 function newOrderNumber() {
