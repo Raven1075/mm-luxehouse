@@ -40,7 +40,8 @@ function productCard(product) {
     return metadataKey && tagKey && (metadataKey === tagKey || metadataKey.includes(tagKey) || tagKey.includes(metadataKey));
   });
   const tagMarkup = !labelValues.length && legacyTag && !legacyMetadata ? `<span class="product-tag">${escapeHtml(legacyTag)}</span>` : '';
-  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="product.html?slug=${encodeURIComponent(product.slug || product.id)}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.imageAltText || product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="product.html?slug=${encodeURIComponent(product.slug || product.id)}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div><div class="product-actions"><a href="product.html?slug=${encodeURIComponent(product.slug || product.id)}" class="card-link">View details</a>${product.available ? `<button type="button" class="quick-add" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)}" title="Add the first option to your bag">Add</button>` : ''}</div></div></article>`;
+  const purchaseActions = product.available ? `<div class="product-actions"><button type="button" class="quick-add product-card-action" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)} to bag" title="Add the first option to your bag"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span>Add to Bag</span></button><button type="button" class="quick-add product-card-action product-buy-now" data-buy-now-card="${product.id}" aria-label="Buy ${escapeHtml(product.name)} now"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m13 2-9 12h7l-1 8 10-13h-7l0-7Z"/></svg><span>Buy Now</span></button></div>` : `<div class="product-actions product-actions-unavailable"><span class="product-availability sold-out">Coming soon</span><a href="product.html?slug=${encodeURIComponent(product.slug || product.id)}" class="card-link">View details</a></div>`;
+  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="product.html?slug=${encodeURIComponent(product.slug || product.id)}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.imageAltText || product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="product.html?slug=${encodeURIComponent(product.slug || product.id)}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div>${purchaseActions}</div></article>`;
 }
 
 function productSkeletons(count = 4) {
@@ -121,6 +122,11 @@ function setupLiveWatch() {
 
 document.addEventListener('click', event => {
   const addButton = event.target.closest('[data-add]'); if (addButton) addToCart(Number(addButton.dataset.add));
+  const cardBuyNow = event.target.closest('[data-buy-now-card]');
+  if (cardBuyNow) {
+    const productId = Number(cardBuyNow.dataset.buyNowCard);
+    if (addToCart(productId, { openDrawer: false })) window.location.href = 'checkout.html';
+  }
   if (event.target.closest('[data-open-cart]')) { event.preventDefault(); openCart(); }
   if (event.target.closest('[data-close-cart]') || event.target.closest('[data-drawer-backdrop]')) closeCart();
   const quantityButton = event.target.closest('[data-cart-change]'); if (quantityButton) changeQuantity(quantityButton.dataset.cartKey, Number(quantityButton.dataset.cartChange));

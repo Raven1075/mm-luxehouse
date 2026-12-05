@@ -7,7 +7,6 @@
   const refreshNote = document.getElementById('trackingRefresh');
   const orderInput = document.getElementById('orderNumber');
   const contactInput = document.getElementById('contact');
-  const SESSION_KEY = 'mmLuxeOrderTrackingSession';
   const POLL_MS = 5000; // Check every five seconds so dispatch updates appear within ten seconds.
   const statusLabels = { new: 'Order placed', confirmed: 'Order confirmed', processing: 'Processing', dispatched: 'Dispatched', delivered: 'Delivered', cancelled: 'Cancelled' };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -99,7 +98,6 @@
   function clearSession() {
     credentials = null;
     accessToken = null;
-    try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
     if (window.location.hash) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     stopPolling();
     refreshNote.hidden = true;
@@ -115,7 +113,6 @@
     event.preventDefault();
     credentials = { orderNumber: formatOrderNumber(orderInput.value).trim(), contact: contactInput.value.trim() };
     if (!credentials.orderNumber || !credentials.contact) return;
-    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(credentials)); } catch (_) {}
     await lookup();
   });
 
@@ -140,13 +137,6 @@
     lookup();
   }
 
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-    if (!accessToken && saved && typeof saved.orderNumber === 'string' && typeof saved.contact === 'string') {
-      credentials = saved;
-      orderInput.value = saved.orderNumber;
-      contactInput.value = saved.contact;
-      lookup();
-    }
-  } catch (_) { clearSession(); }
+  // Manual lookup intentionally requires fresh details on every homepage visit.
+  // Only a private #token link (confirmation/email) bypasses the form.
 })();

@@ -159,3 +159,64 @@ html[data-theme="dark"] .payment-brand-icon.mpesa-mark::after{color:#f1ece2!impo
 .payment-brand-icon.mpesa-mark::after{content:none!important;display:none!important}
 html[data-theme="dark"] .payment-brand-icon.mpesa-mark{background:#292c2e!important;border-color:#777b7d!important}
 html[data-theme="dark"] .payment-brand-icon.mpesa-mark img{filter:brightness(0) invert(.94)}
+
+/* Unified storefront product cards: stable image, content and purchase-action geometry. */
+.product-grid{align-items:stretch;grid-auto-rows:1fr}
+.product-grid>.product-card,.homepage-carousel>.product-card,.editorial-collection .product-grid>.product-card,.related-section .product-grid>.product-card{
+  display:flex;flex-direction:column;min-width:0;height:100%;min-height:0
+}
+.product-card>.product-image{
+  display:block;position:relative;flex:0 0 auto;height:270px;min-height:270px;overflow:hidden
+}
+.product-card>.product-image img{
+  display:block;width:100%;height:100%;object-fit:contain;object-position:center;transition:transform .5s
+}
+.product-card:hover>.product-image img{transform:none}
+.product-card>.product-info{
+  display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0
+}
+.product-card>.product-info h3{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  min-height:2.5em;line-height:1.25;overflow-wrap:anywhere
+}
+.product-card>.product-info .product-meta{min-height:30px;align-items:center;flex-wrap:wrap}
+.product-card>.product-info .product-price{min-width:0;overflow-wrap:anywhere}
+.product-card>.product-info .product-actions{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch;
+  flex:0 0 auto;gap:8px;width:100%;margin-top:auto;padding-top:13px
+}
+.product-card .product-actions .product-card-action{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;width:100%;
+  min-height:40px;height:40px;padding:7px 8px;border:1px solid var(--button-primary);
+  border-radius:var(--button-radius);background:var(--button-primary);color:#fff;
+  font:650 10px/1.1 var(--sans);letter-spacing:0;white-space:nowrap;cursor:pointer
+}
+.product-card .product-actions .product-card-action svg{
+  display:block;width:15px;height:15px;flex:0 0 15px;fill:none;stroke:currentColor;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round
+}
+.product-card .product-actions .product-card-action span{display:block;min-width:0;overflow:hidden;text-overflow:clip}
+.product-card .product-actions .product-card-action:hover{background:var(--button-primary-hover);border-color:var(--button-primary-hover);color:#fff}
+.product-card .product-actions .product-buy-now{background:transparent;color:var(--button-primary);border-color:color-mix(in srgb,var(--button-primary) 55%,var(--line))}
+.product-card .product-actions .product-buy-now:hover{background:color-mix(in srgb,var(--button-primary) 8%,var(--card));color:var(--button-primary)}
+html[data-theme="dark"] .product-card .product-actions .product-card-action{
+  background:#f1ece2!important;border-color:#f1ece2!important;color:#202224!important
+}
+html[data-theme="dark"] .product-card .product-actions .product-buy-now{
+  background:transparent!important;border-color:#777b7d!important;color:#f1ece2!important
+}
+html[data-theme="dark"] .product-card .product-actions .product-buy-now:hover{background:#303234!important;border-color:#f1ece2!important;color:#fff!important}
+.product-card .product-actions-unavailable{display:flex;align-items:center;justify-content:space-between}
+@media(max-width:700px){
+  .product-card>.product-image{height:190px;min-height:190px}
+  .product-card>.product-info{padding:13px 11px}
+  .product-card .product-actions{gap:6px;padding-top:10px}
+  .product-card .product-actions .product-card-action{height:38px;min-height:38px;padding:6px 5px;gap:4px;font-size:9px}
+  .product-card .product-actions .product-card-action svg{width:13px;height:13px;flex-basis:13px}
+}
+@media(max-width:380px){
+  .product-card>.product-image{height:165px;min-height:165px}
+  .product-card .product-actions{gap:5px}
+  .product-card .product-actions .product-card-action{font-size:8px;gap:3px;padding-inline:3px}
+  .product-card .product-actions .product-card-action svg{width:12px;height:12px;flex-basis:12px}
+}

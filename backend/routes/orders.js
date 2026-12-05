@@ -78,7 +78,8 @@ router.post('/track/access', trackingLimiter, async (req, res, next) => {
   try {
     const token = typeof req.body?.token === 'string' ? req.body.token : '';
     if (!isValidTrackingToken(token)) return res.status(404).json({ message: 'This tracking link is invalid or has expired.' });
-    const order = await Order.findOne({ trackingTokenHash: hashTrackingToken(token) })
+    const tokenHash = hashTrackingToken(token);
+    const order = await Order.findOne({ $or: [{ trackingTokenHash: tokenHash }, { emailTrackingTokenHash: tokenHash }] })
       .select('orderNumber status createdAt updatedAt statusHistory delivery.courierName delivery.trackingReference delivery.trackingUrl delivery.customerUpdate')
       .lean();
     if (!order) return res.status(404).json({ message: 'This tracking link is invalid or has expired.' });
@@ -112,10 +113,11 @@ async function sendPaidMpesaOrderNotifications(order) {
     // Generate the private tracking link only after payment is verified. The
     // raw token is sent once; only its SHA-256 hash is stored on the order.
     const trackingToken = createTrackingToken();
-    claimed.trackingTokenHash = hashTrackingToken(trackingToken);
+    claimed.emailTrackingTokenHash = hashTrackingToken(trackingToken);
     await claimed.save();
     const notificationOrder = claimed.toObject();
     delete notificationOrder.trackingTokenHash;
+    delete notificationOrder.emailTrackingTokenHash;
     if (notificationOrder.payment) delete notificationOrder.payment.phone;
     const [emailResults] = await Promise.all([
       sendOrderNotifications(notificationOrder, { trackingToken }),
@@ -441,6 +443,7 @@ router.post('/', createOrderLimiter, async (req, res, next) => {
     await recordCustomerOrder(customer._id, createdOrder.total).catch(error => console.error('[customer] order statistics update failed:', error.message));
     const notificationOrder = createdOrder.toObject();
     delete notificationOrder.trackingTokenHash;
+    delete notificationOrder.emailTrackingTokenHash;
     if (notificationOrder.payment) delete notificationOrder.payment.phone;
     if (createdOrder.payment.method !== 'paystack') {
       // Pay-on-delivery and other non-Paystack order notification behaviour is unchanged.
@@ -500,6 +503,10 @@ router.post('/', createOrderLimiter, async (req, res, next) => {
     const plain = createdOrder.toObject();
     if (plain.payment) { delete plain.payment.reference; delete plain.payment.phone; }
     delete plain.trackingTokenHash;
+    delete plain.emailTrackingTokenHash;
+    // Return the one-time bearer token to the customer who just created this order.
+    // It is never stored in plaintext; only its SHA-256 digest is persisted.
+    plain.trackingToken = trackingToken;
     return res.status(201).json({ order: plain, ...(paymentInstruction ? { paymentInstruction } : {}) });
   } catch (error) {
     if (!createdOrder && Array.isArray(reserved) && reserved.length) await releaseInventory(reserved).catch(() => {});

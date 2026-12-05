@@ -23,6 +23,7 @@ const schema = new mongoose.Schema({
   orderNumber: { type: String, required: true, unique: true },
   // Only the SHA-256 digest is persisted; the bearer token is emailed once.
   trackingTokenHash: { type: String, select: false, unique: true, sparse: true },
+  emailTrackingTokenHash: { type: String, select: false, unique: true, sparse: true },
   customer: { name: String, phone: String, email: String },
   items: [itemSchema],
   subtotal: Number,
