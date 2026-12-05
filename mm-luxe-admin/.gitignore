@@ -1,4 +1,14 @@
 node_modules/
 .env
 .env.*
+!.env.example
+coverage/
+dist/
+build/
+.vercel/
+.netlify/
+*.log
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
