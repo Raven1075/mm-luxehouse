@@ -113,7 +113,6 @@ function priceOptions(items) {
 
 function renderBrandShop(items) {
   let host = document.getElementById('catalogueBrandShop');
-  if (!activeCollection) { if (host) host.remove(); return; }
   if (!host) {
     host = document.createElement('section');
     host.id = 'catalogueBrandShop';
@@ -121,7 +120,7 @@ function renderBrandShop(items) {
     const toolbar = document.querySelector('.catalogue-toolbar');
     toolbar?.insertAdjacentElement('beforebegin', host);
   }
-  const names = uniqueValues(items.map(product => product.brand));
+  const names = uniqueValues([...items.map(product => product.brand), ...brandRecords.map(record => record.name)]);
   if (!names.length) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
   const wasOpen = !!host.querySelector('details')?.open;
@@ -170,8 +169,7 @@ function renderDynamicFilters(items) {
   const filterFieldsMarkup = `${fields.map(field => selectMarkup(field.key, field.label, field.values)).join('')}
     ${prices.length ? selectMarkup('price', 'Price range', prices) : ''}`;
   const activeFilterCount = Object.values(current).filter(Boolean).length;
-  const keepDesktopOpen = window.matchMedia('(min-width: 701px)').matches;
-  host.innerHTML = `<details class="catalogue-filter-panel" ${keepDesktopOpen ? 'open' : ''}>
+  host.innerHTML = `<details class="catalogue-filter-panel">
     <summary class="catalogue-filter-summary"><span class="catalogue-filter-summary-title">Filter products</span><span class="catalogue-filter-summary-meta">${activeFilterCount ? `${activeFilterCount} applied` : 'Refine your selection'}</span><span class="catalogue-filter-chevron" aria-hidden="true">⌄</span></summary>
     <div class="catalogue-filter-panel-content"><div class="catalogue-filter-grid">${filterFieldsMarkup}</div>
     <button type="button" class="catalogue-clear-filters" id="clearCatalogueFilters">Clear filters</button></div>
