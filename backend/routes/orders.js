@@ -12,16 +12,26 @@ const { reserveInventory, releaseInventory } = require('../services/inventory');
 const { invalidateStorefrontCatalogue } = require('../services/cache');
 const { sendOrderNotifications } = require('../services/orderNotifications');
 const { sendOrderPushNotifications } = require('../services/orderPushNotifications');
+const { normalizeOrderNumber } = require('../services/orderTracking');
 
 const router = express.Router();
 
-// Small in-memory limiter: 12 order attempts per IP per 10 minutes.
+// Keep order creation tightly rate-limited. Tracking has its own slightly
+// higher allowance so automatic status refreshes do not block checkout.
 const hits = new Map();
-function limiter(req, res, next) {
+const trackingHits = new Map();
+function createOrderLimiter(req, res, next) {
   const now = Date.now();
   const recent = (hits.get(req.ip) || []).filter(time => now - time < 600000);
   if (recent.length >= 12) return res.status(429).json({ error: 'too_many_requests', message: 'Too many attempts. Please wait a few minutes and try again.' });
   recent.push(now); hits.set(req.ip, recent);
+  next();
+}
+function trackingLimiter(req, res, next) {
+  const now = Date.now();
+  const recent = (trackingHits.get(req.ip) || []).filter(time => now - time < 600000);
+  if (recent.length >= 30) return res.status(429).json({ error: 'too_many_requests', message: 'Too many tracking refreshes. Please wait a few minutes and try again.' });
+  recent.push(now); trackingHits.set(req.ip, recent);
   next();
 }
 
@@ -50,9 +60,9 @@ function normalizePhone(value) {
 // Public order lookup. Customers must provide both their order number and
 // the email address or phone number used at checkout. Never return private
 // delivery addresses, payment references, internal notes, or customer details.
-router.post('/track', limiter, async (req, res, next) => {
+router.post('/track', trackingLimiter, async (req, res, next) => {
   try {
-    const orderNumber = typeof req.body?.orderNumber === 'string' ? req.body.orderNumber.trim().toUpperCase().slice(0, 32) : '';
+    const orderNumber = normalizeOrderNumber(req.body?.orderNumber);
     const contact = typeof req.body?.contact === 'string' ? req.body.contact.trim().slice(0, 120) : '';
     if (!orderNumber || !contact) return res.status(400).json({ message: 'Enter your order number and checkout email or phone number.' });
     const order = await Order.findOne({ orderNumber }).select('orderNumber customer status createdAt updatedAt statusHistory delivery.courierName delivery.trackingReference delivery.trackingUrl delivery.customerUpdate').lean();
@@ -93,7 +103,7 @@ router.post('/track', limiter, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/', limiter, async (req, res, next) => {
+router.post('/', createOrderLimiter, async (req, res, next) => {
   try {
     const [rows, settings, catalogue] = await Promise.all([DeliveryLocation.find({ active: true }).lean(), loadSettings(), loadStorefrontCatalogue()]);
     const locations = new Map(rows.map(row => [row.slug, publicLocation(row, settings)]));

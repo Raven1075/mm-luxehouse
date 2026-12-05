@@ -5,11 +5,11 @@ Implemented status-based tracking for M&M Luxe House. No rider GPS, live locatio
 ## Customer experience
 - Customers open `/track-order.html` from the storefront navigation/footer or the checkout confirmation screen.
 - They enter their order number and the checkout email address or phone number.
-- Phone verification normalizes Kenyan formats (`07…`, `+2547…`, and `2547…`). Email matching is case-insensitive.
+- Phone verification normalizes Kenyan formats (`07…`, `+2547…`, and `2547…`). Email matching is case-insensitive. Order-number dashes are inserted automatically as customers type and the API accepts the number with or without dashes.
 - The public timeline shows Order placed, Order confirmed, Processing, Dispatched, and Delivered. The internal preparation/ready-for-dispatch activity remains within Processing and is not a customer-facing stage.
 - Cancelled orders display a separate cancellation notice.
 - Courier name, tracking reference, optional courier URL, and customer update appear after dispatch if Admin has supplied them.
-- The public response excludes customer contact details, delivery address/GPS coordinates, payment references, and internal notes. Responses are not cached and lookups use the existing per-IP attempt limiter.
+- The public response excludes customer contact details, delivery address/GPS coordinates, payment references, and internal notes. Responses are not cached. Verified order details are kept in session storage for the current browser tab, so refresh does not require re-entry; the details are not placed in the URL or persistent local storage. The page refreshes status automatically every 45 seconds while open and refreshes when the customer returns to the tab. Tracking lookups use a separate per-IP limiter from order creation.
 
 ## Admin experience
 - Existing order status actions drive the tracking timeline.
