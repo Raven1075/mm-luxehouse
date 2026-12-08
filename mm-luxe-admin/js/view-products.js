@@ -189,6 +189,7 @@ async function optimiseProductImage(file) {
 
     const name = h('input', { type: 'text', value: product.name, maxlength: '160', required: true });
     const category = h('select', { value: product.categoryId }, [h('option', { value: '' }, 'Choose a category'), ...usable.map(item => h('option', { value: item._id }, item.active ? (item.fullName || item.name) : `${item.fullName || item.name} (hidden)`))]);
+    const isSneakerCategory = () => { const selected = categoryRows.find(item => item._id === category.value); return /sneakers?/i.test(`${selected?.slug || ''} ${selected?.name || ''}`); };
     const dynamicAttributes = h('div', { class: 'form-grid full' });
     let attributeControls = [];
     const drawAttributes = () => {
@@ -205,7 +206,7 @@ async function optimiseProductImage(file) {
       if (definition?.slug === 'perfumes' && knownKeys.has('fragrance_volume')) standard.push({ key: 'fragrance_volume', label: 'Fragrance volume (ml)', options: [], type: 'text', current: product.attributes?.fragrance_volume ?? '', placeholder: 'Type any volume, e.g. 50, 75, 100' });
       if (definition?.slug === 'perfumes' && knownKeys.has('concentration')) standard.push({ key: 'concentration', label: 'Fragrance concentration', options: ['Extrait', '20–30%', '15–20%', '5–15%', '1–5%', 'Other'], current: product.attributes?.concentration || '' });
       if (definition?.slug === 'perfumes' && knownKeys.has('scent_family')) standard.push({ key: 'scent_family', label: 'Scent family', options: [], type: 'text', current: product.attributes?.scent_family ?? '', placeholder: 'Type any scent family' });
-      const configured = (definition?.attributes || []).filter(item => !['brand', 'colour', 'watch_type', 'audience', 'case_diameter', 'band_width', 'fragrance_type', 'fragrance_volume', 'concentration', 'scent_family'].includes(item.key)).map(attribute => ({ key: attribute.key, label: `${attribute.label}${attribute.unit ? ` (${attribute.unit})` : ''}`, options: attribute.options || [], type: attribute.type, current: product.attributes?.[attribute.key] ?? '', required: attribute.required }));
+      const configured = (definition?.attributes || []).filter(item => !['brand', 'colour', 'watch_type', 'audience', 'case_diameter', 'band_width', 'fragrance_type', 'fragrance_volume', 'concentration', 'scent_family', ...( /sneakers?/i.test(`${definition?.slug || ''} ${definition?.name || ''}`) ? ['size', 'sizes', 'sneaker_size'] : [])].includes(item.key)).map(attribute => ({ key: attribute.key, label: `${attribute.label}${attribute.unit ? ` (${attribute.unit})` : ''}`, options: attribute.options || [], type: attribute.type, current: product.attributes?.[attribute.key] ?? '', required: attribute.required }));
 
       const shownStandard = standard.filter(item => knownKeys.has(item.key) || !definition?.attributes?.length || item.key === 'audience');
       if (definition?.slug === 'watches' && knownKeys.has('case_diameter')) shownStandard.push({ key: 'case_diameter', label: 'Case diameter (mm)', options: ['24', '26', '28', '30', '32', '34', '36', '38', '40', '42', '44', '46', '48', '50'], current: product.attributes?.case_diameter || '' });
@@ -238,7 +239,15 @@ async function optimiseProductImage(file) {
       });
       dynamicAttributes.replaceChildren(...attributeControls.map(({ attribute, control }) => ui.field({ label: `${attribute.label}${attribute.required ? ' *' : ''}`, control, hint: attribute.multiple ? 'Select one or more watch types. Selected names appear separated by commas on the storefront.' : undefined })));
     };
-    category.addEventListener('change', () => { drawAttributes(); });
+    category.addEventListener('change', () => {
+      if (isSneakerCategory()) {
+        if (variants.length === 1 && /^standard$/i.test(variants[0].name.trim())) variants = [];
+        variationsEnabled.checked = true;
+        defaultVariantId = ''; defaultVariantName = '';
+      }
+      drawAttributes(); drawVariants();
+      if (typeof drawVariationHeading === 'function') drawVariationHeading();
+    });
     const refreshCategories = h('button', { class: 'btn sm', type: 'button', onclick: async () => {
       try {
         const previous = category.value;
@@ -303,21 +312,25 @@ async function optimiseProductImage(file) {
     const colorEditor = h('div', { class: 'color-editor' });
     const colorInput = h('input', { type: 'text', autocomplete: 'on', maxlength: '40', placeholder: 'e.g. Rose gold', 'aria-label': 'Colour name' });
     let variants = Array.isArray(product.variants) && product.variants.length ? product.variants.map(item => ({ id: item._id || item.id || '', name: item.name || '', price: item.price ?? '', salePrice: item.salePrice ?? '' })) : (product.models || []).map(name => ({ id: '', name, price: '', salePrice: '' }));
-    const variationsEnabled = h('input', { type: 'checkbox', checked: !!product.variationsEnabled, 'aria-label': 'Enable purchase options' });
+    if (isSneakerCategory()) variants = variants.filter(item => !/^standard$/i.test(item.name.trim()));
+    const variationsEnabled = h('input', { type: 'checkbox', checked: !!product.variationsEnabled || isSneakerCategory(), 'aria-label': 'Require customer size selection' });
     let defaultVariantId = product.defaultVariantId || '';
     let defaultVariantName = (variants.find(item => item.id && item.id === defaultVariantId) || {}).name || '';
     const variantRows = h('div', { class: 'variant-editor' });
     const drawVariants = () => {
       variantRows.replaceChildren(...variants.map((variant, index) => {
-        const variantName = h('input', { type: 'text', maxlength: '80', placeholder: 'e.g. Couple set', value: variant.name, 'aria-label': 'Option name', oninput: event => { variant.name = event.target.value; } });
+        const variantName = h('input', { type: 'text', maxlength: '80', placeholder: isSneakerCategory() ? 'e.g. UK 7' : 'e.g. Couple set', value: variant.name, 'aria-label': isSneakerCategory() ? 'Sneaker size' : 'Option name', oninput: event => { variant.name = event.target.value; } });
         const variantPrice = h('input', { type: 'number', min: '0', step: '1', placeholder: 'Uses product price', value: variant.price, 'aria-label': 'Option price', oninput: event => { variant.price = event.target.value; } });
         const variantSale = h('input', { type: 'number', min: '0', step: '1', placeholder: 'No sale', value: variant.salePrice, 'aria-label': 'Option sale price', oninput: event => { variant.salePrice = event.target.value; } });
         const defaultChoice = h('input', { type: 'radio', name: 'default-purchase-option', checked: (variant.id && defaultVariantId === variant.id) || (!variant.id && defaultVariantName === variant.name), title: 'Use as default option', onchange: () => { defaultVariantId = variant.id; defaultVariantName = variant.name.trim(); } });
         return h('div', { class: 'variant-row', draggable: true, ondragstart: event => { event.dataTransfer.setData('text/plain', String(index)); }, ondragover: event => event.preventDefault(), ondrop: event => { event.preventDefault(); const from = Number(event.dataTransfer.getData('text/plain')); if (Number.isInteger(from) && from !== index) { const [moved] = variants.splice(from, 1); variants.splice(index, 0, moved); drawVariants(); } } }, h('span', { class: 'drag-handle', title: 'Drag to reorder', 'aria-label': 'Drag to reorder' }, '↕'), defaultChoice, variantName, variantPrice, variantSale, h('button', { class: 'btn sm danger', type: 'button', 'aria-label': 'Remove option', onclick: () => { if (defaultVariantId === variant.id) defaultVariantId = ''; variants.splice(index, 1); drawVariants(); } }, 'Remove'));
       }));
     };
-    const addVariant = h('button', { class: 'btn sm', type: 'button', onclick: () => { if (variants.length >= 20) return ui.toast('You can add up to 20 options.', 'bad'); variants.push({ id: '', name: '', price: '', salePrice: '' }); drawVariants(); } }, 'Add option');
-    drawVariants();
+    const addVariant = h('button', { class: 'btn sm', type: 'button', onclick: () => { if (variants.length >= 20) return ui.toast('You can add up to 20 options.', 'bad'); variants.push({ id: '', name: '', price: '', salePrice: '' }); drawVariants(); } }, isSneakerCategory() ? 'Add size' : 'Add option');
+    const variationHeading = h('span', { class: 'label' }, isSneakerCategory() ? 'Sneaker sizes' : 'Purchase options');
+    const variationHint = h('span', { class: 'hint' }, isSneakerCategory() ? 'Add each size as a separate selectable variation (for example UK 6, UK 7, UK 8). Customers must choose a size before adding to bag. Leave prices blank to use the product price.' : 'Drag to set storefront order. The radio button marks the default option; save a new option before it can be selected.');
+    function drawVariationHeading() { variationHeading.textContent = isSneakerCategory() ? 'Sneaker sizes' : 'Purchase options'; variationHint.textContent = isSneakerCategory() ? 'Add each size as a separate selectable variation (for example UK 6, UK 7, UK 8). Customers must choose a size before adding to bag. Leave prices blank to use the product price.' : 'Drag to set storefront order. The radio button marks the default option; save a new option before it can be selected.'; addVariant.textContent = isSneakerCategory() ? 'Add size' : 'Add option'; }
+    drawVariants(); drawVariationHeading();
     const images = (product.images?.length ? product.images : [product.image].filter(Boolean)).map(url => ({ url, file: null, previewUrl: null }));
     const fileInput = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, 'aria-label': 'Choose product images' });
     const imageUrl = h('input', { type: 'url', placeholder: 'https://…', 'aria-label': 'Image address' });
@@ -570,7 +583,7 @@ async function optimiseProductImage(file) {
           )
         ),
         h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Colours and colour photos'), colorControls, h('span', { class: 'hint' }, 'Add each colour, then choose its photo from the product images above. Customers see that product photo when they select the colour.'), colorEditor),
-        h('div', { class: 'full field' }, h('span', { class: 'label' }, 'Purchase options'), h('label', { class: 'check' }, variationsEnabled, 'Enable purchase options'), h('span', { class: 'hint' }, 'Drag to set storefront order. The radio button marks the default option; save a new option before it can be selected.'), variantRows, addVariant),
+        h('div', { class: 'full field' }, variationHeading, h('label', { class: 'check' }, variationsEnabled, 'Require customer selection'), variationHint, variantRows, addVariant),
         h('div', { class: 'field' }, h('span', { class: 'label' }, 'PRODUCT LABELS'), h('div', { class: 'checks' }, labelChecks), h('div', { class: 'actions mt' }, customLabelInput, addCustomLabel), customLabelList, h('span', { class: 'hint' }, 'Select any predefined labels, or add up to eight unique custom labels (40 characters maximum).')),
         ui.field({ label: 'Card caption (optional)', control: tag, hint: 'A small caption on the product card.' }),
         h('div', { class: 'field' }, h('span', { class: 'label' }, 'Visibility'),
