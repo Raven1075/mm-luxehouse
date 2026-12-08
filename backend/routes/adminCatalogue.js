@@ -438,13 +438,8 @@ router.delete('/products/:id', requirePermission('products:manage'), async (req,
 router.get('/categories', requirePermission('products:read'), async (req, res, next) => {
   try {
     const categoryTenant = { shopId: req.shopId || null };
-    const starterCategories = ['Watches', 'Perfumes'];
-    await Category.bulkWrite(starterCategories.map((name, index) => ({
-      updateOne: { filter: { ...categoryTenant, slug: slugify(name) }, update: { $setOnInsert: { ...categoryTenant, parentId: null, name, slug: slugify(name), active: true, sortOrder: index } }, upsert: true }
-    })), { ordered: false });
-    for (const stale of await Category.find({ ...categoryScope(req), slug: { $nin: ['watches', 'perfumes'] } }).select('_id').lean()) {
-      if (!(await Product.exists({ ...categoryScope(req), categoryId: stale._id }))) await Category.deleteOne({ _id: stale._id, ...categoryScope(req) });
-    }
+    // Do not prune empty/custom categories during a read. A newly-created category
+    // must remain available while the administrator is still preparing its products.
     const watchDefinition = [
       { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
       { key: 'watch_type', label: 'Watch type', type: 'select', options: ['Analog', 'Digital', 'Quartz', 'Automatic', 'Smartwatch', 'Sport', 'Dress', 'Chronograph', 'Other'], required: false, unit: '' },
@@ -460,14 +455,22 @@ router.get('/categories', requirePermission('products:read'), async (req, res, n
       { key: 'fragrance_volume', label: 'Fragrance volume', type: 'text', options: [], required: true, unit: 'ml' },
       { key: 'scent_family', label: 'Scent family', type: 'text', options: [], required: false, unit: '' }
     ];
-    for (const [slug, attributes] of [['watches', watchDefinition], ['perfumes', perfumeDefinition]]) {
-      await Category.updateOne({ ...categoryTenant, slug }, { $set: { name: slug === 'watches' ? 'Watches' : 'Perfumes', parentId: null, active: true, attributes } });
+    const sneakerDefinition = [
+      { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
+      { key: 'sneaker_type', label: 'Sneaker type', type: 'select', options: ['Lifestyle', 'Running', 'Training', 'Basketball', 'Skate', 'Walking', 'High-top', 'Low-top', 'Other'], required: false, unit: '' },
+      { key: 'size', label: 'Size', type: 'text', options: [], required: true, unit: '' },
+      { key: 'colour', label: 'Colour', type: 'text', options: [], required: false, unit: '' },
+      { key: 'material', label: 'Material', type: 'text', options: [], required: false, unit: '' },
+      { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex', 'Kids'], required: false, unit: '' }
+    ];
+    for (const [slug, name, attributes] of [['watches', 'Watches', watchDefinition], ['perfumes', 'Perfumes', perfumeDefinition], ['sneakers', 'Sneakers', sneakerDefinition]]) {
+      await Category.updateOne({ ...categoryTenant, slug }, { $setOnInsert: { ...categoryTenant, parentId: null, name, slug, active: true, attributes, sortOrder: ['watches','perfumes','sneakers'].indexOf(slug) } }, { upsert: true });
     }
-    let categories = await Category.find(categoryScope(req)).sort({ sortOrder: 1, name: 1 }).lean();
-    for (const category of categories.filter(item => !['watches', 'perfumes'].includes(item.slug))) {
-      if (!(await Product.exists({ ...categoryScope(req), categoryId: category._id }))) await Category.deleteOne({ _id: category._id, ...categoryScope(req) });
-    }
-    categories = await Category.find(categoryScope(req)).sort({ sortOrder: 1, name: 1 }).lean();
+    // Older installs may already have a Sneakers category created without the
+    // starter fields. Add defaults only when its attribute list is empty; preserve
+    // any attributes the administrator has customised.
+    await Category.updateOne({ ...categoryTenant, slug: 'sneakers', $or: [{ attributes: { $exists: false } }, { attributes: { $size: 0 } }] }, { $set: { attributes: sneakerDefinition } });
+    const categories = await Category.find(categoryScope(req)).sort({ sortOrder: 1, name: 1 }).lean();
     const enrichedCategories = enrichCategories(categories).sort((a, b) => a.fullName.localeCompare(b.fullName));
     const enriched = await Promise.all(categories.map(async category => {
       const [productCount, archivedCount] = await Promise.all([

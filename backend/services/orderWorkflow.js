@@ -1,5 +1,5 @@
 const STATUSES = ['new', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'];
-const PAYMENT_STATUSES = ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid', 'failed'];
+const PAYMENT_STATUSES = ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid', 'failed', 'cancelled', 'expired'];
 const TRANSITIONS = {
   new: ['confirmed', 'cancelled'],
   confirmed: ['processing', 'cancelled'],

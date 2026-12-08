@@ -16,3 +16,9 @@ test('generic accessory products use their explicit product classification', () 
   assert.equal(productCollectionType({ category: 'Accessories', watchType: 'Wristwatch' }), 'timepieces');
   assert.equal(productCollectionType({ category: 'Accessories', name: 'Eau de toilette' }), 'scents');
 });
+
+test('sneaker collection classification stays separate from timepieces and scents', () => {
+  assert.equal(productCollectionType({ category: 'Sneakers', name: 'Everyday Runner' }), 'sneakers');
+  assert.equal(productCollectionType({ category: 'Sneakers › Men', attributes: { size: '42' } }), 'sneakers');
+  assert.equal(productCollectionType({ category: 'Accessories', name: 'Leather sneaker care kit' }), '');
+});

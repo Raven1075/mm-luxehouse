@@ -276,7 +276,7 @@ function renderHomepageCollections() {
       const product = matching[0];
       const image = product.image || product.images[0];
       const collectionType = productCollectionType({ category: name, name: product.name });
-      const displayName = collectionType === 'timepieces' ? 'Timepieces' : collectionType === 'scents' ? 'The Scent Edit' : name;
+      const displayName = collectionType === 'timepieces' ? 'Timepieces' : collectionType === 'scents' ? 'The Scent Edit' : collectionType === 'sneakers' ? 'Sneakers' : name;
       const destination = collectionType ? `products.html?collection=${collectionType}` : `products.html?category=${encodeURIComponent(name)}`;
       return `<a class="collection-card" href="${destination}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
     }).filter(Boolean);
@@ -284,7 +284,8 @@ function renderHomepageCollections() {
   }
   const collections = [
     { key: 'timepieces', match: product => productCollectionType(product) === 'timepieces' },
-    { key: 'scents', match: product => productCollectionType(product) === 'scents' }
+    { key: 'scents', match: product => productCollectionType(product) === 'scents' },
+    { key: 'sneakers', match: product => productCollectionType(product) === 'sneakers' }
   ];
   collections.forEach(({ key, match }) => {
     const section = document.querySelector(`[data-home-collection="${key}"]`);
@@ -322,7 +323,7 @@ function renderHomepageCollections() {
       const logoMarkup = logo
         ? `<span class="home-brand-logo"><img src="${escapeHtml(logo)}" alt="${escapeHtml(brand)} logo" loading="lazy" decoding="async"><span class="home-brand-logo-fallback" aria-hidden="true" hidden>${escapeHtml(brand.slice(0, 2).toUpperCase())}</span></span>`
         : `<span class="home-brand-logo home-brand-logo-missing" aria-hidden="true"><span>${escapeHtml(brand.slice(0, 2).toUpperCase())}</span></span>`;
-      return `<a class="home-brand-tile" href="products.html?${params.toString()}" aria-label="Shop ${escapeHtml(brand)} ${key === 'timepieces' ? 'timepieces' : 'fragrances'}">${logoMarkup}<strong class="home-brand-wordmark">${escapeHtml(brand)}</strong><small>EXPLORE ↗</small></a>`;
+      return `<a class="home-brand-tile" href="products.html?${params.toString()}" aria-label="Shop ${escapeHtml(brand)} ${key === 'timepieces' ? 'timepieces' : key === 'scents' ? 'fragrances' : 'sneakers'}">${logoMarkup}<strong class="home-brand-wordmark">${escapeHtml(brand)}</strong><small>EXPLORE ↗</small></a>`;
     }).join('')}</div></details>` : '';
     brandHost.querySelectorAll('.home-brand-logo img').forEach(image => image.addEventListener('error', () => {
       image.hidden = true;
@@ -330,7 +331,7 @@ function renderHomepageCollections() {
       if (fallback) fallback.hidden = false;
     }, { once: true }));
 
-    const moreCard = `<a class="homepage-collection-more" href="products.html?collection=${key}"><span>Explore the full collection</span><strong>View all ${key === 'timepieces' ? 'timepieces' : 'scents'} →</strong></a>`;
+    const moreCard = `<a class="homepage-collection-more" href="products.html?collection=${key}"><span>Explore the full collection</span><strong>View all ${key === 'timepieces' ? 'timepieces' : key === 'scents' ? 'scents' : 'sneakers'} →</strong></a>`;
     grid.innerHTML = visible.map(productCard).join('') + moreCard;
     setupHomepageCarousel(grid, false);
   });

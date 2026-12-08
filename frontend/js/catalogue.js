@@ -19,7 +19,9 @@ const activeCollection = ['timepieces', 'timepiece', 'watches', 'watch'].include
   ? 'timepieces'
   : ['scents', 'scent', 'perfumes', 'perfume', 'fragrances', 'fragrance', 'parfums', 'parfum'].includes(requestedCollection)
     ? 'scents'
-    : '';
+    : ['sneakers', 'sneaker', 'trainers', 'shoes'].includes(requestedCollection)
+      ? 'sneakers'
+      : '';
 
 const normaliseText = value => String(value ?? '').trim();
 const escapeCatalogueHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -49,6 +51,14 @@ function collectionAttributeConfig() {
     { key: 'watchType', label: 'Watch type', aliases: ['watchType', 'productType', 'watch_type', 'type'] },
     { key: 'colors', label: 'Colour', aliases: ['colors', 'colour', 'color'] },
     { key: 'gender', label: 'Designed for', aliases: ['gender', 'audience'] }
+  ];
+  if (activeCollection === 'sneakers') return [
+    { key: 'brand', label: 'Brand', aliases: ['brand'] },
+    { key: 'sneaker_type', label: 'Sneaker type', aliases: ['sneaker_type', 'sneakerType', 'productType', 'type'] },
+    { key: 'size', label: 'Size', aliases: ['size', 'shoe_size', 'shoeSize'] },
+    { key: 'colour', label: 'Colour', aliases: ['colour', 'color', 'colors'] },
+    { key: 'material', label: 'Material', aliases: ['material'] },
+    { key: 'audience', label: 'Designed for', aliases: ['audience', 'gender'] }
   ];
   if (activeCollection === 'scents') return [
     { key: 'fragrance_type', label: 'Fragrance type', aliases: ['fragrance_type', 'fragranceType', 'productType', 'type'] },
@@ -255,8 +265,8 @@ function renderCatalogue() {
   if (sortProducts.value === 'price-low') visible = visible.sort((a, b) => Number(a.salePrice ?? a.price) - Number(b.salePrice ?? b.price));
   if (sortProducts.value === 'price-high') visible = visible.sort((a, b) => Number(b.salePrice ?? b.price) - Number(a.salePrice ?? a.price));
   if (sortProducts.value === 'name-az') visible = visible.sort((a, b) => a.name.localeCompare(b.name));
-  const collectionName = activeCollection === 'timepieces' ? 'Timepieces' : activeCollection === 'scents' ? 'The Scent Edit' : '';
-  catalogueSearch.placeholder = activeCollection === 'timepieces' ? 'Search timepieces' : activeCollection === 'scents' ? 'Search perfumes' : 'Search the catalogue';
+  const collectionName = activeCollection === 'timepieces' ? 'Timepieces' : activeCollection === 'scents' ? 'The Scent Edit' : activeCollection === 'sneakers' ? 'Sneakers' : '';
+  catalogueSearch.placeholder = activeCollection === 'timepieces' ? 'Search timepieces' : activeCollection === 'scents' ? 'Search perfumes' : activeCollection === 'sneakers' ? 'Search sneakers' : 'Search the catalogue';
   if (collectionName) document.title = `${collectionName} | M&M Luxe House`;
   const totalProducts = visible.length;
   const totalPages = Math.max(1, Math.ceil(totalProducts / PRODUCTS_PER_PAGE));
@@ -267,6 +277,7 @@ function renderCatalogue() {
   if (heading && collectionName) heading.textContent = collectionName;
   if (intro && activeCollection === 'timepieces') intro.textContent = 'Discover refined timepieces selected for elegance, precision and personal style.';
   if (intro && activeCollection === 'scents') intro.textContent = 'Explore signature fragrances for every mood, moment and personal expression.';
+  if (intro && activeCollection === 'sneakers') intro.textContent = 'Explore sneakers selected for everyday comfort, movement and personal style.';
   const startIndex = (currentPage - 1) * PRODUCTS_PER_PAGE;
   const pageProducts = visible.slice(startIndex, startIndex + PRODUCTS_PER_PAGE);
   catalogueGrid.innerHTML = pageProducts.length ? pageProducts.map(productCard).join('') : '<div class="no-results"><p>No pieces matched your search or filters.</p><button type="button" class="btn btn-outline" id="resetCatalogue">Clear filters</button></div>';

@@ -88,17 +88,47 @@ router.patch('/:id', requirePermission('orders:manage'), async (req, res, next) 
     const body = req.body || {};
     const changed = {};
     if (body.expectedStatus !== undefined && body.expectedStatus !== order.status) return res.status(409).json({ message: 'This order changed. Refresh and try again.' });
-    if (body.status !== undefined) {
-      if (body.status === 'cancelled' && order.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(order.payment.status)) {
-        return res.status(409).json({ message: 'Verify or wait for the pending M-Pesa transaction before cancelling this order.' });
+    // Cancellation is an atomic close operation. It is deliberately allowed while
+    // a Paystack STK request is pending; the payment webhook cannot reopen it.
+    if (body.status === 'cancelled') {
+      if (!canTransition(order.status, 'cancelled')) return res.status(400).json({ message: 'That order status transition is not allowed.' });
+      const set = { status: 'cancelled' };
+      if (order.payment?.status !== 'paid') {
+        set['payment.status'] = 'cancelled';
+        set['payment.failureReason'] = 'Order cancelled by an administrator.';
       }
+      const closed = await Order.findOneAndUpdate({
+        _id: order._id, ...shopDataScope(req), status: order.status, 'payment.status': order.payment?.status
+      }, {
+        $set: set,
+        $push: { statusHistory: { from: order.status, to: 'cancelled', changedBy: req.adminUser._id, changedByName: req.adminUser.name } }
+      }, { new: true });
+      if (!closed) return res.status(409).json({ message: 'This order or payment changed while you were cancelling it. Refresh and review the latest status.' });
+      let restocked = [];
+      let warning;
+      try {
+        for (const [legacyId, quantity] of (closed.items || []).reduce((map, item) => map.set(item.productId, (map.get(item.productId) || 0) + (Number(item.qty) || 0)), new Map())) {
+          const product = await Product.findOne({ ...shopDataScope(req), legacyId });
+          if (!product || product.stockQuantity === null) continue;
+          const previousQuantity = product.stockQuantity;
+          product.stockQuantity += quantity;
+          await product.save();
+          await InventoryAdjustment.create({ shopId: product.shopId, productId: product._id, previousQuantity, adjustment: quantity, nextQuantity: product.stockQuantity, reason: `Order ${closed.orderNumber} cancelled`, actorUserId: req.adminUser._id });
+          restocked.push(product._id);
+        }
+      } catch (error) { warning = 'The order was cancelled, but inventory could not be fully restored. Review stock history.'; }
+      const changed = { status: { from: order.status, to: 'cancelled' }, paymentStatus: order.payment?.status !== 'paid' ? { from: order.payment?.status, to: 'cancelled' } : undefined };
+      await audit(req, 'order.cancelled', 'Order', closed._id, changed);
+      return res.json({ order: closed.toObject(), restocked, warning });
+    }
+    if (body.status !== undefined) {
       if (order.payment?.method === 'paystack' && order.payment.status !== 'paid' && ['processing', 'dispatched', 'delivered'].includes(body.status)) {
         return res.status(409).json({ message: 'This order cannot be fulfilled until Paystack confirms the M-Pesa payment.' });
       }
       if (!STATUSES.includes(body.status) || !canTransition(order.status, body.status)) return res.status(400).json({ message: 'That order status transition is not allowed.' });
       if (body.status !== order.status) {
         changed.status = { from: order.status, to: body.status };
-        order.statusHistory.push({ from: order.status, to: body.status, changedBy: req.adminUser._id });
+        order.statusHistory.push({ from: order.status, to: body.status, changedBy: req.adminUser._id, changedByName: req.adminUser.name });
         order.status = body.status;
       }
     }
@@ -122,7 +152,7 @@ router.patch('/:id', requirePermission('orders:manage'), async (req, res, next) 
     }
     if (changed.paymentStatus?.to === 'paid' && order.delivery?.method === 'parcel' && order.status === 'new') {
       changed.status = { from: order.status, to: 'confirmed' };
-      order.statusHistory.push({ from: order.status, to: 'confirmed', changedBy: req.adminUser._id });
+      order.statusHistory.push({ from: order.status, to: 'confirmed', changedBy: req.adminUser._id, changedByName: req.adminUser.name });
       order.status = 'confirmed';
     }
     if (!Object.keys(changed).length) return res.status(400).json({ message: 'Provide a permitted order or payment status change.' });

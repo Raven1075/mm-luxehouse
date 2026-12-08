@@ -259,7 +259,7 @@
 
   /* ---------- labels shared by several screens ---------- */
   MM.STATUS = { new: ['New', 'new'], confirmed: ['Confirmed', 'info'], processing: ['Processing', 'warn'], dispatched: ['Shipped', 'info'], delivered: ['Delivered', 'ok'], cancelled: ['Cancelled', 'bad'] };
-  MM.PAYMENT = { pay_on_delivery: ['Pay on delivery', 'plain'], pending: ['Awaiting payment', 'warn'], awaiting_delivery_confirmation: ['Awaiting confirmation', 'warn'], paid: ['Paid', 'ok'], failed: ['Payment not completed', 'danger'] };
+  MM.PAYMENT = { pay_on_delivery: ['Pay on delivery', 'plain'], pending: ['Awaiting payment', 'warn'], awaiting_delivery_confirmation: ['Awaiting confirmation', 'warn'], paid: ['Paid', 'ok'], failed: ['Payment not completed', 'danger'], cancelled: ['Payment cancelled', 'danger'], expired: ['Payment expired', 'danger'] };
   MM.statusBadge = status => { const [label, kind] = MM.STATUS[status] || [status, '']; return ui.badge(label, kind); };
   MM.paymentBadge = status => { const [label, kind] = MM.PAYMENT[status] || [status, '']; return ui.badge(label, kind); };
   MM.NEXT_STATUS = { new: 'confirmed', confirmed: 'processing', processing: 'dispatched', dispatched: 'delivered' };

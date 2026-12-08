@@ -1,13 +1,11 @@
 const express = require('express');
 const path = require('path');
-const fs = require('fs');
 const mongoose = require('mongoose');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const { seedDeliveryLocations } = require('./services/seed');
 const { connectCache, closeCache, isRedisReady } = require('./services/cache');
 const optimizedAssets = require('./middleware/optimizedAssets');
-const { getProductSeo, escapeHtml, renderProductFallback } = require('./services/productSeo');
 
 const app = express();
 // Render terminates TLS at one trusted reverse-proxy hop. This makes req.ip
@@ -114,67 +112,6 @@ app.get(['/admin', '/admin/'], (req, res) => {
   res.sendFile(path.join(frontendDir, 'admin.html'));
 });
 
-// Return product metadata, structured data and meaningful product content in the
-// initial HTML response. Search crawlers should not have to wait for client JS to
-// discover the product name, description, image, price or canonical URL.
-app.get('/product.html', async (req, res, next) => {
-  try {
-    const templatePath = path.join(frontendDir, 'product.html');
-    if (mongoose.connection.readyState !== 1) return res.sendFile(templatePath);
-    const rawSlug = String(req.query.slug || '').trim().toLowerCase();
-    const rawId = String(req.query.id || '').trim();
-    if (!rawSlug && !rawId) return res.sendFile(templatePath);
-    const Product = require('./models/Product');
-    const lookup = rawSlug ? { slug: rawSlug } : { legacyId: Number(rawId) };
-    const product = await Product.findOne({ shopId: null, archived: { $ne: true }, ...lookup })
-      .populate('categoryId', 'name').populate('brandId', 'name').lean();
-    if (!product) return res.status(404).sendFile(templatePath);
-
-    const storefrontBase = String(process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke').replace(/\/+$/, '');
-    const apiOrigin = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
-    const toPublicImage = value => {
-      const raw = String(value || '').trim();
-      if (!raw) return '';
-      if (/^https?:\/\//i.test(raw)) return raw;
-      if (raw.startsWith('/uploads/')) return new URL(raw, `${apiOrigin}/`).href;
-      return new URL(raw.replace(/^\//, ''), `${storefrontBase}/`).href;
-    };
-    const sourceImages = (Array.isArray(product.images) && product.images.length ? product.images : [product.image]).map(toPublicImage).filter(Boolean);
-    const seoProduct = { ...product, images: sourceImages, image: sourceImages[0] || '', category: product.categoryId?.name || '', brand: product.brandId?.name || product.brand || '' };
-    const seo = getProductSeo(seoProduct, storefrontBase);
-    const fsPromises = fs.promises;
-    let html = await fsPromises.readFile(templatePath, 'utf8');
-    const title = escapeHtml(seo.title);
-    const description = escapeHtml(seo.description);
-    const image = escapeHtml(seo.images[0] || '');
-    const headMarkup = [
-      `<title>${title}</title>`,
-      `<meta name="description" content="${description}">`,
-      `<meta name="robots" content="index,follow,max-image-preview:large">`,
-      `<link rel="canonical" href="${escapeHtml(seo.canonicalUrl)}">`,
-      `<meta property="og:type" content="product">`,
-      `<meta property="og:site_name" content="M&amp;M Luxe House">`,
-      `<meta property="og:title" content="${title}">`,
-      `<meta property="og:description" content="${description}">`,
-      `<meta property="og:url" content="${escapeHtml(seo.canonicalUrl)}">`,
-      image ? `<meta property="og:image" content="${image}"><meta property="og:image:alt" content="${escapeHtml(seo.imageAlt)}">` : '',
-      `<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}">`,
-      image ? `<meta name="twitter:image" content="${image}">` : '',
-      `<script type="application/ld+json" id="serverProductStructuredData">${JSON.stringify(seo.jsonLd).replace(/</g, '\\u003c')}</script>`,
-      `<script type="application/ld+json" id="serverProductBreadcrumbs">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: `${storefrontBase}/` },
-        { '@type': 'ListItem', position: 2, name: 'Shop', item: `${storefrontBase}/products.html` },
-        ...(seo.category ? [{ '@type': 'ListItem', position: 3, name: seo.category, item: `${storefrontBase}/products.html` }, { '@type': 'ListItem', position: 4, name: seo.name, item: seo.canonicalUrl }] : [{ '@type': 'ListItem', position: 3, name: seo.name, item: seo.canonicalUrl }])
-      ] }).replace(/</g, '\\u003c')}</script>`
-    ].filter(Boolean).join('');
-    html = html.replace(/<title>[\s\S]*?<\/title>/i, '').replace(/<meta name="description"[^>]*>/i, '').replace(/<meta name="robots"[^>]*>/i, '').replace(/<link rel="canonical"[^>]*>/i, '');
-    html = html.replace('</head>', `${headMarkup}</head>`);
-    html = html.replace('<main id="productPage"></main>', renderProductFallback(seoProduct, seo));
-    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-    res.type('html').send(html);
-  } catch (error) { next(error); }
-});
-
 // Serve WebP and Brotli sidecars when the browser supports them.
 app.use(optimizedAssets(frontendDir));
 app.use(express.static(frontendDir, {
@@ -208,6 +145,7 @@ app.listen(PORT, () => console.log(`M&M Luxe House running at http://localhost:$
 let databaseInitializationComplete = false;
 let cloudinarySyncTimer = null;
 let paystackWebhookWorkerTimer = null;
+let orderExpiryWorkerTimer = null;
 let cloudinarySyncInFlight = false;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -238,6 +176,16 @@ async function initializeDatabaseFeatures() {
     console.log(`Database connected. Delivery locations ready${added ? ` (${added} added)` : ''}.`);
     databaseInitializationComplete = true;
     void ordersRouter.processPendingPaystackWebhooks().catch(error => console.error(`[paystack] startup webhook recovery failed: ${error.message}`));
+    const { expireAwaitingPaymentOrders } = require('./services/orderExpiry');
+    void expireAwaitingPaymentOrders().catch(error => console.error(`[order-expiry] startup sweep failed: ${error.message}`));
+    if (!orderExpiryWorkerTimer) {
+      orderExpiryWorkerTimer = setInterval(() => {
+        if (mongoose.connection.readyState === 1) {
+          void expireAwaitingPaymentOrders().catch(error => console.error(`[order-expiry] scheduled sweep failed: ${error.message}`));
+        }
+      }, 5000);
+      if (typeof orderExpiryWorkerTimer.unref === 'function') orderExpiryWorkerTimer.unref();
+    }
     if (!paystackWebhookWorkerTimer) {
       paystackWebhookWorkerTimer = setInterval(() => {
         if (mongoose.connection.readyState === 1) {

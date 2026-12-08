@@ -329,28 +329,3 @@ html[data-theme="dark"] .product-detail-info .detail-actions > [data-buy-now]:ho
   .product-detail-info .detail-actions > [data-buy-now] > span{font-size:8px!important}
   .homepage-carousel > .product-card > .product-image{height:165px!important;min-height:165px!important}
 }
-
-
-/* Image fill correction: remove letterboxing from storefront product and collection tiles.
-   Product-detail/gallery images intentionally retain contain so the full item remains visible. */
-.product-card > .product-image {
-  background: var(--soft-navy);
-}
-.product-card > .product-image > img {
-  width: 100% !important;
-  height: 100% !important;
-  padding: 0 !important;
-  object-fit: cover !important;
-  object-position: center !important;
-}
-.category-showcase-section .collection-card > img {
-  width: 100% !important;
-  height: 100% !important;
-  padding: 0 !important;
-  object-fit: cover !important;
-  object-position: center !important;
-  background: transparent !important;
-}
-@media (hover: hover) {
-  .category-showcase-section .collection-card:hover > img { transform: scale(1.035); }
-}

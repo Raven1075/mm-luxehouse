@@ -43,8 +43,8 @@
         ${delivery.trackingUrl && /^https?:\/\//i.test(delivery.trackingUrl) ? `<p><a href="${escape(delivery.trackingUrl)}" target="_blank" rel="noopener noreferrer">Open courier tracking</a></p>` : ''}
         ${!delivery.courierName && !delivery.trackingReference && !delivery.customerUpdate ? '<p>Contact us if you need help with the delivery.</p>' : ''}
       </div>` : '';
-    result.innerHTML = `<div class="tracking-order-meta"><div><h2>${escape(order.orderNumber)}</h2><p>Placed ${escape(date(order.placedAt))}</p></div><span class="tracking-status-pill ${order.cancelled ? 'cancelled' : ''}">${escape(statusLabels[order.status] || order.status)}</span></div>
-      ${order.cancelled ? '<div class="tracking-cancelled">This order has been cancelled. Please contact us if you need assistance.</div>' : `<ol class="tracking-steps">${steps}</ol>`}${deliveryInfo}
+    result.innerHTML = `<div class="tracking-order-meta"><div><h2>${escape(order.orderNumber)}</h2><p>Placed ${escape(date(order.placedAt))}</p></div><span class="tracking-status-pill ${order.cancelled ? 'cancelled' : ''}">${escape(order.expired ? 'Payment expired' : (statusLabels[order.status] || order.status))}</span></div>
+      ${order.expired ? '<div class="tracking-cancelled"><strong>Order expired.</strong> Payment was not completed within 5 minutes, so this order was automatically closed. Please place a new order if you would still like these items.</div>' : order.cancelled ? '<div class="tracking-cancelled">This order has been cancelled. Please contact us if you need assistance.</div>' : `<ol class="tracking-steps">${steps}</ol>`}${deliveryInfo}
       <p class="tracking-last-updated">Last updated: ${escape(date(order.updatedAt || order.statusUpdatedAt || order.placedAt))}</p><button type="button" class="tracking-change-order" data-change-tracking>Track another order</button>`;
     result.hidden = false;
     refreshNote.hidden = false;

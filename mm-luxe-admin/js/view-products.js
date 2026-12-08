@@ -546,7 +546,7 @@ async function optimiseProductImage(file) {
       error,
       h('div', { class: 'form-grid' },
         h('div', { class: 'full' }, ui.field({ label: 'Name', control: name })),
-        ui.field({ label: 'Category', control: categoryPicker, hint: 'Watches and Perfumes are ready. Add other categories on the Categories page.' }),
+        ui.field({ label: 'Category', control: categoryPicker, hint: 'Choose a collection or create one under Admin → Categories.' }),
         ui.field({ label: 'Brand', control: h('div', null, brandPicker, brandOptions), hint: 'Search the active brand collection, or keep an existing brand.' }),
         ui.field({ label: 'Regular price (KSh)', control: price, hint: 'Reference/original price, in whole shillings.' }),
         ui.field({ label: 'Sale price (KSh)', control: salePrice, hint: 'The actual amount charged. Equal to the regular price when there is no offer.' }),

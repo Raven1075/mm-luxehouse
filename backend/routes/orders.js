@@ -59,7 +59,7 @@ router.post('/track', trackingLimiter, async (req, res, next) => {
     const orderNumber = normalizeOrderNumber(req.body?.orderNumber);
     const contact = typeof req.body?.contact === 'string' ? req.body.contact.trim().slice(0, 120) : '';
     if (!orderNumber || !contact) return res.status(400).json({ message: 'Enter your order number and checkout email or phone number.' });
-    const order = await Order.findOne({ orderNumber }).select('orderNumber customer status createdAt updatedAt statusHistory delivery.courierName delivery.trackingReference delivery.trackingUrl delivery.customerUpdate').lean();
+    const order = await Order.findOne({ orderNumber }).select('orderNumber customer status createdAt updatedAt statusHistory payment.status payment.expiredAt delivery.courierName delivery.trackingReference delivery.trackingUrl delivery.customerUpdate').lean();
     const emailMatch = contact.includes('@') && String(order?.customer?.email || '').trim().toLowerCase() === contact.toLowerCase();
     const phoneMatch = !contact.includes('@') && normalizePhone(order?.customer?.phone) === normalizePhone(contact) && normalizePhone(contact).length >= 9;
     if (!order || (!emailMatch && !phoneMatch)) return res.status(404).json({ message: 'We could not find an order with those details. Check them and try again.' });
@@ -80,7 +80,7 @@ router.post('/track/access', trackingLimiter, async (req, res, next) => {
     if (!isValidTrackingToken(token)) return res.status(404).json({ message: 'This tracking link is invalid or has expired.' });
     const tokenHash = hashTrackingToken(token);
     const order = await Order.findOne({ $or: [{ trackingTokenHash: tokenHash }, { emailTrackingTokenHash: tokenHash }] })
-      .select('orderNumber status createdAt updatedAt statusHistory delivery.courierName delivery.trackingReference delivery.trackingUrl delivery.customerUpdate')
+      .select('orderNumber status createdAt updatedAt statusHistory payment.status payment.expiredAt delivery.courierName delivery.trackingReference delivery.trackingUrl delivery.customerUpdate')
       .lean();
     if (!order) return res.status(404).json({ message: 'This tracking link is invalid or has expired.' });
     res.set('Cache-Control', 'no-store');
@@ -155,9 +155,21 @@ async function applyVerifiedPaystackTransaction(order, transaction) {
 
   if (transaction.status === 'success') {
     const result = await Order.updateOne(
-      { _id: order._id, 'payment.method': 'paystack', 'payment.status': { $in: ['pending', 'awaiting_delivery_confirmation'] }, 'payment.reference': reference },
+      { _id: order._id, status: { $ne: 'cancelled' }, 'payment.method': 'paystack', 'payment.status': { $in: ['pending', 'awaiting_delivery_confirmation'] }, 'payment.reference': reference },
       { $set: { 'payment.status': 'paid', 'payment.channel': 'mobile_money', 'payment.paidAt': transaction.paid_at ? new Date(transaction.paid_at) : new Date(), 'payment.failureReason': '' } }
     );
+    if (result.modifiedCount !== 1) {
+      const current = await Order.findById(order._id).select('status payment.status').lean();
+      if (current?.status === 'cancelled' || ['cancelled', 'expired'].includes(current?.payment?.status)) {
+        await Order.updateOne({ _id: order._id, 'payment.reference': reference }, { $set: {
+          'payment.lateSuccessAt': transaction.paid_at ? new Date(transaction.paid_at) : new Date(),
+          'payment.lateSuccessAmount': Number(transaction.amount) / 100,
+          'payment.lateSuccessReference': reference
+        } });
+        console.error(`[paystack] LATE PAYMENT requires reconciliation for cancelled/expired order ${order.orderNumber} (${reference}).`);
+        return { updated: false, status: current.payment.status, latePayment: true };
+      }
+    }
     const paidOrder = await Order.findById(order._id);
     if (paidOrder?.payment?.status === 'paid') await sendPaidMpesaOrderNotifications(paidOrder);
     return { updated: result.modifiedCount === 1, status: 'paid' };
@@ -430,7 +442,7 @@ router.post('/', createOrderLimiter, async (req, res, next) => {
       try {
         const orderNumber = newOrderNumber();
         const draft = { ...result.draft, customerId: customer._id, orderNumber, trackingTokenHash: hashTrackingToken(trackingToken) };
-        if (draft.payment.method === 'paystack') draft.payment.initiatedAt = new Date();
+        if (draft.payment.status === 'pending') draft.payment.initiatedAt = new Date();
         createdOrder = await Order.create(draft);
         break;
       } catch (error) {

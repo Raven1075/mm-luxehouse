@@ -60,7 +60,7 @@
       h('div', { class: 'toolbar' }, h('div', { class: 'chips' }, chip('', 'All', total), Object.keys(MM.STATUS).map(status => chip(status, MM.STATUS[status][0], summary.byStatus[status] || 0)))),
       h('div', { class: 'toolbar' },
         h('div', { class: 'search' }, MM.icon('search'), search),
-        select('paymentStatus', [['', 'Any payment'], ['pending', 'Awaiting M-Pesa'], ['pay_on_delivery', 'Pay on delivery'], ['paid', 'Paid']], 'Payment status'),
+        select('paymentStatus', [['', 'Any payment'], ['pending', 'Awaiting payment'], ['pay_on_delivery', 'Pay on delivery'], ['paid', 'Paid'], ['expired', 'Payment expired'], ['cancelled', 'Payment cancelled']], 'Payment status'),
         date('from', 'From date'), date('to', 'To date'),
         select('sort', [['', 'Newest first'], ['oldest', 'Oldest first'], ['total', 'Highest total']], 'Sort'),
         filtered ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => MM.go('/orders') }, 'Clear filters') : null),
@@ -104,13 +104,12 @@
       } else {
         body.push(h('p', { class: 'muted' }, order.status === 'delivered' ? 'This order is complete.' : 'This order was cancelled and is closed.'));
       }
-      if (['new', 'confirmed', 'processing'].includes(order.status) && !(order.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(order.payment.status))) {
+      if (['new', 'confirmed', 'processing'].includes(order.status)) {
         body.push(h('button', { class: 'btn danger block mt', type: 'button', onclick: async () => {
-          const ok = await ui.confirm({ title: `Cancel ${order.orderNumber}?`, message: 'The order will be closed and any tracked stock returned to inventory. This cannot be undone.', confirmLabel: 'Cancel order', danger: true });
+          const ok = await ui.confirm({ title: `Cancel ${order.orderNumber}?`, message: 'The order will be closed and any tracked stock returned to inventory. Any pending M-Pesa request will be blocked from reopening this order if a late confirmation arrives.', confirmLabel: 'Cancel order', danger: true });
           if (ok) act({ status: 'cancelled' }, 'Order cancelled.');
         } }, 'Cancel order'));
       }
-      if (order.payment?.method === 'paystack' && ['pending', 'awaiting_delivery_confirmation'].includes(order.payment.status)) body.push(h('p', { class: 'muted small' }, 'Cancellation is temporarily locked while the M-Pesa request is pending. Verify the payment result first.'));
       return h('div', { class: 'card card-pad' }, h('h3', null, 'Order status'), h('div', { class: 'mb' }, MM.statusBadge(order.status)), body);
     }
 
@@ -118,6 +117,7 @@
       const payment = order.payment;
       const head = [h('h3', null, 'Payment'), h('div', { class: 'mb' }, MM.paymentBadge(payment.status))];
       const method = h('dl', { class: 'kv' }, h('dt', null, 'Method'), h('dd', null, payment.method === 'mpesa' ? 'M-Pesa (manual)' : payment.method === 'paystack' ? 'M-Pesa via Paystack' : 'Pay on delivery'));
+      if (payment.lateSuccessAt) head.push(h('p', { class: 'notice danger small' }, `Late Paystack payment detected (${payment.lateSuccessReference || 'reference unavailable'}). Reconciliation/refund review required; this cancelled order was not reopened.`));
       if (payment.status === 'paid') {
         method.append(h('dt', null, 'Confirmed'), h('dd', null, `${MM.when(payment.paidAt)}${payment.confirmedByName ? ` by ${payment.confirmedByName}` : ''}`));
         if (payment.reference) method.append(h('dt', null, 'Reference'), h('dd', { class: 'mono' }, payment.reference));
@@ -155,7 +155,7 @@
 
     function timelineCard() {
       const events = [h('li', null, h('strong', null, 'Order placed'), h('small', null, MM.when(order.createdAt)))];
-      order.statusHistory.forEach(entry => events.push(h('li', null, h('strong', null, `Marked ${MM.STATUS[entry.to] ? MM.STATUS[entry.to][0].toLowerCase() : entry.to}`), h('small', null, `${entry.changedByName} · ${MM.when(entry.createdAt)}`))));
+      order.statusHistory.forEach(entry => events.push(h('li', null, h('strong', null, `Marked ${MM.STATUS[entry.to] ? MM.STATUS[entry.to][0].toLowerCase() : entry.to}`), h('small', null, `${entry.changedByName || (entry.system ? 'System' : '')} · ${MM.when(entry.createdAt)}`))));
       if (order.payment.status === 'paid' && order.payment.paidAt) events.push(h('li', null, h('strong', null, 'Payment confirmed'), h('small', null, `${order.payment.confirmedByName || ''} · ${MM.when(order.payment.paidAt)}`)));
       return h('div', { class: 'card card-pad' }, h('h3', { class: 'mb' }, 'Timeline'), h('ul', { class: 'timeline' }, events));
     }

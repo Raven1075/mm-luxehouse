@@ -14,7 +14,7 @@ const fallbackProducts = [
   { id: 12, slug: 'rose-gold-mesh-watch', name: 'Rose Gold Mesh Watch', category: 'Watches', price: 6400, tag: 'LIMITED EDIT', available: false, isNew: false, image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85', description: 'A delicate mesh bracelet and warm metallic finish for a more elevated everyday statement.', colors: ['Rose Gold'], models: ['36 mm'] }
 ];
 
-const fallbackCategories = ['All', 'Watches', 'Smartphones', 'Earbuds', 'Accessories'];
+const fallbackCategories = ['All', 'Watches', 'Perfumes', 'Sneakers', 'Accessories'];
 let products = typeof window === 'undefined' ? fallbackProducts : [];
 let categories = typeof window === 'undefined' ? fallbackCategories : ['All'];
 let storefrontCatalogueLoading = typeof window !== 'undefined';
@@ -65,7 +65,7 @@ const getProductBySlug = slug => products.find(product => String(product.slug ||
 // Category-owned specification styling only. Gender remains product data and
 // is rendered in specifications, never as a storefront badge.
 const STOREFRONT_THEMES = {
-  categories: { watches: 'teal', perfumes: 'rose-gold', fragrances: 'rose-gold', scents: 'rose-gold' }
+  categories: { watches: 'teal', perfumes: 'rose-gold', fragrances: 'rose-gold', scents: 'rose-gold', sneakers: 'silver' }
 };
 
 function normaliseThemeValue(value) {
@@ -82,10 +82,12 @@ function productCollectionType(product) {
     return String(value);
   };
   const normalise = value => flatten(value).toLowerCase().replace(/[_-]+/g, ' ');
-  const identify = value => {
+  const identify = (value, allowSneaker = true) => {
     const text = normalise(value);
     const isWatch = /\b(watch(?:es)?|wristwatch(?:es)?|timepiece(?:s)?|horology)\b/.test(text);
     const isScent = /\b(perfume(?:s)?|parfum(?:s)?|fragrance(?:s)?|scent(?:s)?|cologne(?:s)?|edp|edt|extrait|eau de parfum|eau de toilette)\b/.test(text);
+    const isSneaker = /\b(sneaker(?:s)?|trainers?|athletic shoes|sports shoes)\b/.test(text);
+    if (allowSneaker && isSneaker && !isWatch && !isScent) return 'sneakers';
     if (isWatch !== isScent) return isWatch ? 'timepieces' : 'scents';
     return '';
   };
@@ -93,7 +95,7 @@ function productCollectionType(product) {
     const result = identify(value);
     if (result) return result;
   }
-  return identify([product?.name, product?.tag, product?.attributes, product?.description]);
+  return identify([product?.name, product?.tag, product?.attributes, product?.description], false);
 }
 
 function productTheme(product) {

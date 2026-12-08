@@ -42,3 +42,17 @@ test('public tracking payload excludes customer contact and private order fields
   assert.equal('payment' in payload, false);
   assert.equal('notes' in payload, false);
 });
+
+
+test('public tracking identifies orders automatically expired for unpaid status', () => {
+  const expiredAt = new Date('2026-12-08T10:05:00Z');
+  const payload = buildPublicTrackingPayload({
+    orderNumber: 'MM-261208-ABCDE', status: 'cancelled',
+    createdAt: new Date('2026-12-08T10:00:00Z'), updatedAt: expiredAt,
+    payment: { status: 'expired', expiredAt }, statusHistory: []
+  });
+  assert.equal(payload.cancelled, true);
+  assert.equal(payload.expired, true);
+  assert.equal(payload.paymentStatus, 'expired');
+  assert.equal(payload.expiredAt, expiredAt);
+});

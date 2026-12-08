@@ -72,14 +72,3 @@ After deployment, test a representative product URL with the [Google Rich Result
 The Admin Products page downloads a CSV template containing all product and SEO columns. The watch and perfume example rows include sample SEO slugs, titles, meta descriptions, focus keywords, multiple secondary keywords, SEO descriptions and image alt text. Replace the sample rows with real product data before importing.
 
 For `secondaryKeywords`, enter multiple phrases in one quoted CSV cell, separated by commas, semicolons, pipes or line breaks. Example: `"watch, timepiece, Curren, men's wristwatch, luxury watch"`. The importer stores up to 12 unique phrases per product.
-
-
-## Product discovery improvements (December 2026)
-
-- Product detail requests with a valid `slug` or legacy `id` now return product-specific title, meta description, canonical URL, Open Graph/Twitter tags, Product/Offer JSON-LD, BreadcrumbList JSON-LD and crawlable product content in the initial HTML response. Search engines no longer need to wait for the client-side catalogue request to discover the core product information.
-- The server-side metadata uses the real product name, brand, category, image, SKU, price and availability. Existing manually curated SEO titles and descriptions take precedence; missing fields receive accurate product-derived defaults. No fake reviews, ratings, GTINs or brand claims are generated.
-- `/api/seo/merchant-center.xml` exposes a live Google Merchant Center RSS product feed, including canonical product links, KES prices, sale prices when applicable, availability, brand, category, SKU and product images. Relative product upload images resolve to the API host.
-- The sitemap remains product-specific and includes the homepage, shop page and active (non-archived) product URLs. Collection filter URLs are intentionally not listed as separate landing pages because they currently share the shop template and do not have distinct server-rendered content.
-- Product metadata and JSON-LD are also emitted in the browser for normal shoppers; the client hydration removes the server copy before inserting the live copy to avoid duplicate Product/Breadcrumb entities.
-
-After deployment, verify a product URL using Google Search Console URL Inspection and the Rich Results Test. Submit `https://api.mmluxe.co.ke/api/seo/sitemap.xml` as the sitemap and, if Merchant Center accepts the account's Kenya targeting configuration, add `https://api.mmluxe.co.ke/api/seo/merchant-center.xml` as a scheduled product data source.

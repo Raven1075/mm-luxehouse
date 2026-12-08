@@ -36,7 +36,8 @@ function buildPublicTrackingPayload(order) {
   });
   const payload = {
     orderNumber: order.orderNumber, status: order.status, placedAt: order.createdAt, updatedAt: order.updatedAt,
-    steps, cancelled, statusUpdatedAt: history.get(order.status) || order.updatedAt
+    steps, cancelled, expired: order.payment?.status === 'expired', paymentStatus: order.payment?.status || null,
+    expiredAt: order.payment?.expiredAt || null, statusUpdatedAt: history.get(order.status) || order.updatedAt
   };
   if (order.status === 'dispatched' || order.status === 'delivered') {
     payload.delivery = {

@@ -14,7 +14,9 @@ const noteSchema = new mongoose.Schema({
 const statusHistorySchema = new mongoose.Schema({
   from: { type: String, default: null },
   to: { type: String, required: true },
-  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser', required: true }
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'AdminUser', required: false },
+  changedByName: { type: String, maxlength: 100 },
+  system: { type: Boolean, default: false }
 }, { timestamps: true });
 
 const schema = new mongoose.Schema({
@@ -52,7 +54,7 @@ const schema = new mongoose.Schema({
   },
   payment: {
     method: { type: String, enum: ['pod', 'mpesa', 'paystack'] },
-    status: { type: String, enum: ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid', 'failed'] },
+    status: { type: String, enum: ['pay_on_delivery', 'pending', 'awaiting_delivery_confirmation', 'paid', 'failed', 'cancelled', 'expired'] },
     reference: { type: String, index: true, sparse: true },
     currency: { type: String, default: 'KES' },
     channel: String,
@@ -61,7 +63,11 @@ const schema = new mongoose.Schema({
     initiatedAt: Date,
     lastVerifiedAt: Date,
     failureReason: { type: String, maxlength: 300 },
-    paidAt: Date
+    paidAt: Date,
+    expiredAt: Date,
+    lateSuccessAt: Date,
+    lateSuccessAmount: Number,
+    lateSuccessReference: String
   },
   status: { type: String, enum: ['new', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'], default: 'new' },
   notes: { type: [noteSchema], default: [] },
