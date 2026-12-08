@@ -458,7 +458,6 @@ router.get('/categories', requirePermission('products:read'), async (req, res, n
     const sneakerDefinition = [
       { key: 'brand', label: 'Brand', type: 'text', options: [], required: false, unit: '' },
       { key: 'sneaker_type', label: 'Sneaker type', type: 'select', options: ['Lifestyle', 'Running', 'Training', 'Basketball', 'Skate', 'Walking', 'High-top', 'Low-top', 'Other'], required: false, unit: '' },
-      { key: 'size', label: 'Size', type: 'text', options: [], required: true, unit: '' },
       { key: 'colour', label: 'Colour', type: 'text', options: [], required: false, unit: '' },
       { key: 'material', label: 'Material', type: 'text', options: [], required: false, unit: '' },
       { key: 'audience', label: 'Audience', type: 'select', options: ['Men', 'Women', 'Unisex', 'Kids'], required: false, unit: '' }
@@ -470,6 +469,11 @@ router.get('/categories', requirePermission('products:read'), async (req, res, n
     // starter fields. Add defaults only when its attribute list is empty; preserve
     // any attributes the administrator has customised.
     await Category.updateOne({ ...categoryTenant, slug: 'sneakers', $or: [{ attributes: { $exists: false } }, { attributes: { $size: 0 } }] }, { $set: { attributes: sneakerDefinition } });
+    // Sneaker size is a purchase variation, not a category attribute. Clean up
+    // the legacy required attribute on existing category documents so product
+    // validation cannot reject a product whose sizes are correctly configured
+    // in its variants.
+    await Category.updateMany({ ...categoryTenant, slug: 'sneakers' }, { $pull: { attributes: { key: 'size' } } });
     const categories = await Category.find(categoryScope(req)).sort({ sortOrder: 1, name: 1 }).lean();
     const enrichedCategories = enrichCategories(categories).sort((a, b) => a.fullName.localeCompare(b.fullName));
     const enriched = await Promise.all(categories.map(async category => {

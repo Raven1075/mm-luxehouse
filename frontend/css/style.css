@@ -1232,3 +1232,25 @@ button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: n
   .product-detail-info .detail-actions .btn span { font-size: 12px; }
   .product-detail-info .detail-actions [data-enquire-whatsapp] { min-height: 39px; }
 }
+
+
+/* M&M image-fill regression correction: keep catalogue cards and homepage collection tiles edge-to-edge.
+   Product detail/gallery images intentionally retain their existing full-image treatment. */
+.product-image { overflow: hidden; }
+.product-image img {
+  display: block !important; width: 100% !important; height: 100% !important;
+  max-width: none !important; padding: 0 !important;
+  object-fit: cover !important; object-position: center !important;
+}
+.collection-card { overflow: hidden; }
+.collection-card img,
+.category-showcase-section .collection-card img {
+  display: block !important; position: absolute !important; inset: 0 !important;
+  width: 100% !important; height: 100% !important; max-width: none !important;
+  padding: 0 !important; margin: 0 !important;
+  object-fit: cover !important; object-position: center !important;
+  background: transparent !important;
+}
+.category-showcase-section .collection-card:hover img {
+  object-fit: cover !important;
+}
