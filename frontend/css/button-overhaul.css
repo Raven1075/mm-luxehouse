@@ -220,3 +220,137 @@ html[data-theme="dark"] .product-card .product-actions .product-buy-now:hover{ba
   .product-card .product-actions .product-card-action{font-size:8px;gap:3px;padding-inline:3px}
   .product-card .product-actions .product-card-action svg{width:12px;height:12px;flex-basis:12px}
 }
+
+
+/* Follow-up: product detail purchase pair and consistent homepage card geometry. */
+.product-detail-info .detail-actions{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:stretch;
+  gap:10px;
+}
+.product-detail-info .detail-actions > .detail-add,
+.product-detail-info .detail-actions > [data-buy-now]{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  align-self:stretch!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  min-height:46px!important;
+  height:auto!important;
+  margin:0!important;
+  padding:10px 12px!important;
+  gap:8px!important;
+  white-space:nowrap!important;
+  flex:none!important;
+}
+.product-detail-info .detail-actions > [data-enquire-whatsapp]{grid-column:1/-1!important}
+.product-detail-info .detail-actions .detail-action-icon{
+  display:block!important;
+  width:17px!important;
+  height:17px!important;
+  flex:0 0 17px!important;
+  fill:none!important;
+  stroke:currentColor!important;
+  stroke-width:1.7!important;
+  stroke-linecap:round!important;
+  stroke-linejoin:round!important;
+}
+.product-detail-info .detail-actions > .detail-add > span,
+.product-detail-info .detail-actions > [data-buy-now] > span{
+  display:inline!important;
+  min-width:0;
+  font-size:10px!important;
+  line-height:1.15!important;
+  white-space:nowrap!important;
+}
+html[data-theme="dark"] .product-detail-info .detail-actions > .detail-add,
+html[data-theme="dark"] .product-detail-info .detail-actions > [data-buy-now]{
+  background:#f1ece2!important;border-color:#f1ece2!important;color:#202224!important;
+}
+html[data-theme="dark"] .product-detail-info .detail-actions > .detail-add:hover,
+html[data-theme="dark"] .product-detail-info .detail-actions > [data-buy-now]:hover{
+  background:#fff!important;border-color:#fff!important;color:#17191a!important;
+}
+
+/* Home rails and home grids: equal-height cards with a fixed image stage. */
+.homepage-carousel{align-items:stretch!important}
+.homepage-carousel > .product-card{
+  display:flex!important;
+  flex-direction:column!important;
+  align-self:stretch!important;
+  height:auto!important;
+  min-height:0!important;
+}
+.homepage-carousel > .product-card > .product-image{
+  flex:0 0 auto!important;
+  height:270px!important;
+  min-height:270px!important;
+  aspect-ratio:auto!important;
+}
+.homepage-carousel > .product-card > .product-info{
+  display:flex!important;
+  flex:1 1 auto!important;
+  flex-direction:column!important;
+  min-height:0!important;
+}
+.homepage-carousel > .product-card > .product-info h3{
+  min-height:2.5em!important;
+  max-height:2.5em!important;
+  line-height:1.25!important;
+  display:-webkit-box!important;
+  -webkit-box-orient:vertical!important;
+  -webkit-line-clamp:2!important;
+  overflow:hidden!important;
+}
+.homepage-carousel > .product-card > .product-info .product-meta{
+  min-height:42px!important;
+  align-content:flex-start;
+}
+.homepage-carousel > .product-card > .product-info > .product-actions{margin-top:auto!important}
+@media(max-width:700px){
+  .product-detail-info .detail-actions{gap:7px!important}
+  .product-detail-info .detail-actions > .detail-add,
+  .product-detail-info .detail-actions > [data-buy-now]{min-height:42px!important;padding:8px 7px!important;gap:5px!important}
+  .product-detail-info .detail-actions .detail-action-icon{width:15px!important;height:15px!important;flex-basis:15px!important}
+  .product-detail-info .detail-actions > .detail-add > span,
+  .product-detail-info .detail-actions > [data-buy-now] > span{font-size:9px!important}
+  .homepage-carousel > .product-card > .product-image{height:190px!important;min-height:190px!important}
+  .homepage-carousel > .product-card > .product-info{padding:13px 11px!important}
+}
+@media(max-width:380px){
+  .product-detail-info .detail-actions{gap:5px!important}
+  .product-detail-info .detail-actions > .detail-add,
+  .product-detail-info .detail-actions > [data-buy-now]{padding-inline:4px!important;gap:4px!important;font-size:8px!important}
+  .product-detail-info .detail-actions .detail-action-icon{width:13px!important;height:13px!important;flex-basis:13px!important}
+  .product-detail-info .detail-actions > .detail-add > span,
+  .product-detail-info .detail-actions > [data-buy-now] > span{font-size:8px!important}
+  .homepage-carousel > .product-card > .product-image{height:165px!important;min-height:165px!important}
+}
+
+
+/* Image fill correction: remove letterboxing from storefront product and collection tiles.
+   Product-detail/gallery images intentionally retain contain so the full item remains visible. */
+.product-card > .product-image {
+  background: var(--soft-navy);
+}
+.product-card > .product-image > img {
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  object-fit: cover !important;
+  object-position: center !important;
+}
+.category-showcase-section .collection-card > img {
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  background: transparent !important;
+}
+@media (hover: hover) {
+  .category-showcase-section .collection-card:hover > img { transform: scale(1.035); }
+}
