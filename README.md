@@ -128,3 +128,6 @@ The admin Content Security Policy is delivered as an HTTP response header by Ver
 ## Paystack M-Pesa checkout
 
 The storefront supports Paystack M-Pesa STK Push for known delivery areas with a confirmed fee. Configure the backend environment and webhook using [PAYSTACK-MPESA-SETUP.md](PAYSTACK-MPESA-SETUP.md). Keep `PAYSTACK_ENABLED=false` until test-mode transactions, webhook verification, and the M-Pesa settlement account have been checked.
+
+## Storefront API access (CORS)
+The backend allows browser requests from the configured public storefront origin. Set `STOREFRONT_BASE_URL=https://mmluxe.co.ke` (the default) and, if additional storefront hostnames are used, list them comma-separated in `STOREFRONT_ORIGINS`. Keep `ADMIN_ORIGINS` for the separate Admin app. Directly opening the API URL in a browser does not test CORS; the storefront fetch sends an `Origin` header.

@@ -14,10 +14,15 @@ app.set('trust proxy', 1);
 const frontendDir = path.join(__dirname, '../frontend');
 const logoPath = path.join(frontendDir, 'assets/images/favicon.png');
 const indexPath = path.join(frontendDir, 'index.html');
-const allowedOrigins = (process.env.ADMIN_ORIGINS || '')
-  .split(',')
-  .map(origin => origin.trim().replace(/\/$/, ''))
-  .filter(Boolean);
+// Both the Admin app and the public storefront call this API from a
+// different origin. Keep Admin's explicit allow-list, and also allow the
+// configured storefront origin so browser fetches from mmluxe.co.ke are not
+// rejected even though direct navigation to api.mmluxe.co.ke works.
+const allowedOrigins = [...new Set([
+  ...(process.env.ADMIN_ORIGINS || '').split(','),
+  ...(process.env.STOREFRONT_ORIGINS || '').split(','),
+  process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke'
+].map(origin => origin.trim().replace(/\/$/, '')).filter(Boolean))];
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
