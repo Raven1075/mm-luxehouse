@@ -16,6 +16,9 @@
   function usesVariations(product) {
     if (!product || typeof product !== 'object') return false;
     const variants = productVariants(product);
+    // Sneaker sizes are mandatory purchase variations, even on older records
+    // whose variationsEnabled flag was not migrated correctly.
+    if (/sneakers?/i.test(String(product.category || product.categoryName || ''))) return true;
     if (product.variationsEnabled === true) return true;
     if (product.variationsEnabled === false) return false;
     return variants.length > 0; // legacy records predate the explicit toggle

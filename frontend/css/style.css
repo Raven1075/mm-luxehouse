@@ -1254,3 +1254,107 @@ button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: n
 .category-showcase-section .collection-card:hover img {
   object-fit: cover !important;
 }
+
+/* Mobile collection navigation: compact circular cards in a single horizontal rail. */
+@media (max-width: 700px) {
+  .category-showcase-section { overflow: hidden; }
+  .category-showcase-section .collection-grid {
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    width: calc(100% + 1px) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 4px 2px 12px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+  .category-showcase-section .collection-grid::-webkit-scrollbar { display: none; }
+  .category-showcase-section .collection-card,
+  .category-showcase-section .collection-card:nth-child(n) {
+    position: relative !important;
+    inset: auto !important;
+    display: block !important;
+    flex: 0 0 clamp(108px, 29vw, 132px) !important;
+    width: clamp(108px, 29vw, 132px) !important;
+    min-width: clamp(108px, 29vw, 132px) !important;
+    max-width: clamp(108px, 29vw, 132px) !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: none !important;
+    border: 1px solid rgba(16, 43, 98, .10) !important;
+    border-radius: 50% !important;
+    box-shadow: 0 5px 16px rgba(16, 43, 98, .12) !important;
+    background: #e9edf0 !important;
+    scroll-snap-align: start;
+    isolation: isolate;
+  }
+  .category-showcase-section .collection-card img {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    background: transparent !important;
+    transform: none !important;
+  }
+  .category-showcase-section .collection-overlay {
+    position: absolute !important;
+    inset: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0 !important;
+    padding: 10px !important;
+    text-align: center !important;
+    background: linear-gradient(0deg, rgba(5, 17, 37, .66), rgba(5, 17, 37, .08) 78%) !important;
+  }
+  .category-showcase-section .collection-overlay small,
+  .category-showcase-section .collection-overlay > span { display: none !important; }
+  .category-showcase-section .collection-overlay strong {
+    display: block !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    color: #fff !important;
+    font-family: var(--sans) !important;
+    font-size: clamp(12px, 3.4vw, 14px) !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    letter-spacing: .015em !important;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, .3);
+  }
+  .category-showcase-section .collection-card:focus-visible {
+    outline: 3px solid var(--rose) !important;
+    outline-offset: 3px !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .category-showcase-section .collection-grid { gap: 11px !important; }
+  .category-showcase-section .collection-card,
+  .category-showcase-section .collection-card:nth-child(n) {
+    flex-basis: 104px !important;
+    width: 104px !important;
+    min-width: 104px !important;
+    max-width: 104px !important;
+  }
+}

@@ -40,7 +40,8 @@ function buildOrder(body, ctx) {
     // Older catalogue payloads predate the toggle and retain their historical
     // selectable options; only an explicit false switches a product to base price.
     const legacyVariants = Array.isArray(product.variants) && product.variants.length ? product.variants : (Array.isArray(product.models) ? product.models.map(name => ({ name, regularPrice: product.regularPrice ?? product.price, salePrice: product.salePrice ?? product.price })) : []);
-    const usesVariations = product.variationsEnabled === true || (product.variationsEnabled !== false && legacyVariants.length > 0);
+    const isSneaker = /sneakers?/i.test(String(product.category || ''));
+    const usesVariations = isSneaker || product.variationsEnabled === true || (product.variationsEnabled !== false && legacyVariants.length > 0);
     const variants = usesVariations ? legacyVariants : [];
     const color = clean(item.color, 40) || colors[0];
     const variantName = clean(item.variant, 80) || clean(item.model, 80);

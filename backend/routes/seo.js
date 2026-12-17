@@ -16,7 +16,7 @@ router.get('/sitemap.xml', async (req, res, next) => {
       { loc: `${base}/`, changefreq: 'daily', priority: '1.0' },
       { loc: `${base}/products.html`, changefreq: 'daily', priority: '0.9' },
       ...products.filter(product => product.slug).map(product => ({
-        loc: `${base}/product.html?slug=${encodeURIComponent(product.slug)}`,
+        loc: `${base}/products/${encodeURIComponent(product.slug)}`,
         lastmod: product.updatedAt ? new Date(product.updatedAt).toISOString() : null,
         changefreq: 'weekly',
         priority: '0.8'

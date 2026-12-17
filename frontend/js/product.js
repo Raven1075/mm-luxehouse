@@ -60,15 +60,17 @@ function descriptionWithoutLegacyKeyFeatures(value) {
 
 function getProductDetailAction(product, selectedColor, selectedVariant) {
   const option = selectedVariant ? ` and would like to know more about the ${selectedVariant}` : '';
-  // The Open Graph preview endpoint lives on the Render backend, not necessarily
-  // on the storefront's origin. WhatsApp's crawler must reach this exact host.
-  const shareBase = window.MM_CONFIG.apiBase;
-  const page = `${shareBase}/share/product/${encodeURIComponent(product.id)}`;
+  // Share the permanent, readable product URL on the public storefront domain.
+  const shareBase = String(window.MM_CONFIG.storefrontBase || window.location.origin).replace(/\/+$/, '');
+  const page = `${shareBase}/products/${encodeURIComponent(product.slug || product.id)}`;
+  const rawPrice = (selectedVariant && (selectedVariant.salePrice ?? selectedVariant.price)) ?? product.salePrice ?? product.price ?? product.regularPrice;
+  const numericPrice = Number(rawPrice);
+  const displayPrice = rawPrice !== null && rawPrice !== undefined && rawPrice !== '' && Number.isFinite(numericPrice) ? formatMoney(numericPrice) : 'Price available on request';
   const details = [
     `Hello M&M Luxe House! I'm interested in ${product.name}${option}. Please confirm availability.`,
     `SKU: ${product.sku || 'To be confirmed'}`,
     `Colour: ${selectedColor || 'Not specified'}`,
-    `Price: ${formatMoney(selectedVariant ? selectedVariant.salePrice : product.salePrice)}`,
+    `Price: ${displayPrice}`,
     `Product details and photo: ${page}`
   ].join('\n\n');
   // Use WhatsApp's explicit send-to-number URL. This opens the business chat
@@ -91,7 +93,7 @@ function setMeta(selector, attribute, value, createName) {
 function applyProductSeo(product) {
   const title = String(product.seoTitle || `${product.name} | M&M Luxe House Kenya`).slice(0, 70);
   const description = String(product.metaDescription || product.seoDescription || product.description || `Shop ${product.name} at M&M Luxe House. Kenya-wide delivery available.`).replace(/\s+/g, ' ').slice(0, 170);
-  const canonicalUrl = `${window.location.origin}/product.html?slug=${encodeURIComponent(product.slug || product.id)}`;
+  const canonicalUrl = `${String(window.MM_CONFIG.storefrontBase || window.location.origin).replace(/\/+$/, '')}/products/${encodeURIComponent(product.slug || product.id)}`;
   const imageAlt = product.imageAltText || product.name;
   document.title = title;
   setMeta('meta[name="description"]', 'content', description, 'description');
@@ -173,7 +175,14 @@ function renderProductPage() {
     return;
   }
   const params = new URLSearchParams(window.location.search);
-  const detailProduct = (typeof getProductBySlug === 'function' && getProductBySlug(params.get('slug'))) || getProductById(params.get('id'));
+  const pathMatch = window.location.pathname.match(/^\/products\/([^/]+)\/?$/i);
+  let pathSlug = '';
+  try { pathSlug = pathMatch ? decodeURIComponent(pathMatch[1]) : ''; } catch (_) { pathSlug = ''; }
+  const requestedSlug = pathSlug || params.get('slug');
+  const detailProduct = (typeof getProductBySlug === 'function' && getProductBySlug(requestedSlug)) || getProductById(params.get('id'));
+  if (detailProduct && (pathMatch && detailProduct.slug !== pathSlug || !pathMatch && params.get('slug'))) {
+    window.history.replaceState({}, '', `/products/${encodeURIComponent(detailProduct.slug)}`);
+  }
   if (detailProduct) applyProductSeo(detailProduct);
   if (!detailProduct) {
     productPage.innerHTML = '<section class="not-found"><p class="eyebrow">NOT FOUND</p><h1>That piece is no longer here.</h1><a class="btn btn-primary" href="products.html">Back to the catalogue <span>→</span></a></section>';

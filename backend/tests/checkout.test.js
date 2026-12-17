@@ -220,3 +220,15 @@ test('selected variant without its own price is rejected instead of using the pr
   const result = buildOrder(base({ items: [{ id: 80, color: 'Default', variant: 'Large', qty: 1 }] }), { ...ctx, catalogue: brokenCatalogue });
   assert.ok(result.errors && result.errors.items);
 });
+
+test('sneaker orders are rejected unless the customer explicitly supplies a valid size', () => {
+  const sneaker = { id: 901, slug: 'test-sneaker', name: 'Test Sneaker', category: 'Sneakers', price: 5000, salePrice: 5000, regularPrice: 5000, available: true, colors: ['White'], variationsEnabled: false, variants: [
+    { name: '40', price: 5000, salePrice: 5000, regularPrice: 5000 }, { name: '41', price: 5000, salePrice: 5000, regularPrice: 5000 }
+  ] };
+  const sneakerCatalogue = { getProductById: id => Number(id) === 901 ? sneaker : null };
+  const missingSize = buildOrder(base({ items: [{ id: 901, color: 'White', qty: 1 }] }), { ...ctx, catalogue: sneakerCatalogue });
+  assert.ok(missingSize.errors?.items);
+  const selectedSize = buildOrder(base({ items: [{ id: 901, color: 'White', variant: '41', qty: 1 }] }), { ...ctx, catalogue: sneakerCatalogue });
+  assert.equal(selectedSize.errors, undefined, JSON.stringify(selectedSize.errors));
+  assert.equal(selectedSize.draft.items[0].variant, '41');
+});

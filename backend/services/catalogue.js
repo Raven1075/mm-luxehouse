@@ -45,8 +45,10 @@ function publicProduct(product, categoryNames) {
   });
   const images = Array.isArray(product.images) && product.images.length ? product.images : (product.image ? [product.image] : []);
   const colorImages = product.colorImages instanceof Map ? Object.fromEntries(product.colorImages) : (product.colorImages || {});
-  const variationsEnabled = !!product.variationsEnabled && pricedVariants.length > 0;
-  const defaultVariant = variationsEnabled ? (pricedVariants.find(variant => variant.id === String(product.defaultVariantId || '')) || pricedVariants[0]) : null;
+  const isSneaker = /sneakers?/i.test(String(category || ''));
+  // Sneaker sizes must always be selected explicitly; never publish a default size.
+  const variationsEnabled = isSneaker || (!!product.variationsEnabled && pricedVariants.length > 0);
+  const defaultVariant = variationsEnabled && !isSneaker ? (pricedVariants.find(variant => variant.id === String(product.defaultVariantId || '')) || pricedVariants[0]) : null;
   const regularPrice = defaultVariant ? defaultVariant.regularPrice : product.price;
   const salePrice = defaultVariant ? defaultVariant.salePrice : (product.salePrice != null && product.salePrice <= product.price ? product.salePrice : product.price);
   const hasDiscount = salePrice < regularPrice;

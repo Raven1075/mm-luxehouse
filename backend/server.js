@@ -67,6 +67,30 @@ app.use('/api/orders', requireDatabase, ordersRouter);
 app.use('/api/catalogue', requireDatabase, require('./routes/catalogue'));
 app.use('/api/seo', requireDatabase, require('./routes/seo'));
 
+// Pretty product URLs live on the storefront domain. Human visitors receive the
+// product page; WhatsApp/Facebook crawlers receive server-rendered Open Graph tags.
+app.get('/products/:slug', requireDatabase, async (req, res, next) => {
+  try {
+    const Product = require('./models/Product');
+    const slug = String(req.params.slug || '').toLowerCase();
+    const product = await Product.findOne({ shopId: null, slug, archived: { $ne: true } }).lean();
+    if (!product) return res.status(404).sendFile(path.join(frontendDir, 'product.html'));
+    const agent = String(req.get('user-agent') || '');
+    const isCrawler = /whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|linkedinbot|slackbot|discordbot|googlebot|bingbot/i.test(agent);
+    if (!isCrawler) return res.sendFile(path.join(frontendDir, 'product.html'));
+    const storefrontOrigin = String(process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke').replace(/\/+$/, '');
+    const productUrl = `${storefrontOrigin}/products/${encodeURIComponent(product.slug)}`;
+    const apiOrigin = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
+    const rawImage = (Array.isArray(product.images) && product.images[0]) || product.image || '';
+    const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${apiOrigin}/`).href) : `${storefrontOrigin}/assets/images/mm-luxe-house-logo.png`;
+    const escapeHtml = value => String(value ?? '').replace(/[&<>\"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[character]);
+    const title = product.seoTitle || `${product.name} | M&M Luxe House Kenya`;
+    const description = String(product.metaDescription || product.seoDescription || product.description || `Discover ${product.name} at M&M Luxe House in Kenya.`).replace(/\s+/g, ' ').slice(0, 170);
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.type('html').send(`<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${escapeHtml(title)}</title><meta name=\"description\" content=\"${escapeHtml(description)}\"><link rel=\"canonical\" href=\"${escapeHtml(productUrl)}\"><meta property=\"og:type\" content=\"product\"><meta property=\"og:site_name\" content=\"M&M Luxe House\"><meta property=\"og:title\" content=\"${escapeHtml(title)}\"><meta property=\"og:description\" content=\"${escapeHtml(description)}\"><meta property=\"og:url\" content=\"${escapeHtml(productUrl)}\"><meta property=\"og:image\" content=\"${escapeHtml(imageUrl)}\"><meta property=\"og:image:alt\" content=\"${escapeHtml(product.imageAltText || product.name)}\"><meta name=\"twitter:card\" content=\"summary_large_image\"></head><body><a href=\"${escapeHtml(productUrl)}\">${escapeHtml(product.name)}</a></body></html>`);
+  } catch (error) { next(error); }
+});
+
 // WhatsApp/social preview endpoint. Social crawlers do not execute the storefront
 // JavaScript, so return product Open Graph tags directly from the database.
 app.get('/share/product/:id', requireDatabase, async (req, res, next) => {
@@ -79,7 +103,7 @@ app.get('/share/product/:id', requireDatabase, async (req, res, next) => {
     if (!product) return res.status(404).send('Product not found.');
     const apiOrigin = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
     const storefrontOrigin = String(process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke').replace(/\/+$/, '');
-    const productUrl = `${storefrontOrigin}/product.html?slug=${encodeURIComponent(product.slug || '')}`;
+    const productUrl = `${storefrontOrigin}/products/${encodeURIComponent(product.slug || '')}`;
     const rawImage = (Array.isArray(product.images) && product.images[0]) || product.image || '';
     const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${apiOrigin}/`).href) : `${apiOrigin}/assets/images/mm-luxe-house-logo.png`;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);

@@ -66,3 +66,13 @@ test('missing product records are handled safely by variation and price helpers'
   assert.equal(Number.isNaN(productPrice(undefined, 'Large')), true);
   assert.equal(Number.isNaN(productPrice(null)), true);
 });
+
+test('sneaker sizes are mandatory even if the legacy variations flag is false', () => {
+  const sneaker = { id: 14, name: 'Sneaker', category: 'Sneakers', available: true, variationsEnabled: false, price: 5000, salePrice: 5000, colors: ['White'], variants: [
+    { id: '38', name: '38', price: 5000, salePrice: 5000 },
+    { id: '39', name: '39', price: 5000, salePrice: 5000 }
+  ] };
+  assert.equal(usesVariations(sneaker), true);
+  assert.equal(resolveCartItem({ id: 14, qty: 1, color: 'White' }, () => sneaker).valid, false);
+  assert.equal(resolveCartItem({ id: 14, qty: 1, color: 'White', variant: '39' }, () => sneaker).valid, true);
+});
