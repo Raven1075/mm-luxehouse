@@ -1,0 +1,2 @@
+# Cloudflare Pages SPA fallback for readable product URLs.
+/products/*  /product.html  200

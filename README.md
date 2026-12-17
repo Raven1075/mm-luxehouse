@@ -3,6 +3,11 @@ malcomm
 ## Production API domain
 The Cloudflare storefront loads `frontend/js/config.js` before the application scripts. In production it sends catalogue, search, GPS matching, delivery-location, and order requests to `https://api.mmluxe.co.ke`; local development automatically uses port 3000. Product image paths are also resolved against the API host. The separate Admin app uses the same API host, while its customer-facing links point to `https://mmluxe.co.ke`.
 
+
+### Cloudflare Pages: readable product URL routing
+
+The `frontend/_redirects` file internally rewrites `/products/*` requests to `/product.html` with status `200`. Configure the Cloudflare Pages build output directory as `frontend` so `_redirects` is published at the site root. `product.html` includes a root base URL so its CSS, scripts, and images continue loading correctly when opened at a nested `/products/<slug>` address. This is required for direct links, refreshes, and shared product URLs.
+
 ## Run it
 1. Install Node.js 18+ and MongoDB (local, or an Atlas URI).
 2. `npm install`
