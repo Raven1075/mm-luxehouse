@@ -59,8 +59,20 @@ function normaliseProducts() {
 }
 normaliseProducts();
 const formatMoney = value => `KSh ${Number(value).toLocaleString('en-KE')}`;
-const getProductById = id => products.find(product => product.id === Number(id));
-const getProductBySlug = slug => products.find(product => String(product.slug || '').toLowerCase() === String(slug || '').toLowerCase());
+const getProductById = id => products.find(product => String(product.id) === String(id));
+// Resolve permanent product links consistently, including older catalogue records
+// that have no stored slug and links created with the legacy numeric product ID.
+const productUrlSlug = product => String(product?.slug || product?.name || '').trim().toLowerCase()
+  .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
+const getProductBySlug = slug => {
+  const requested = decodeURIComponent(String(slug || '')).trim().toLowerCase();
+  if (!requested) return undefined;
+  return products.find(product => {
+    const stored = String(product.slug || '').trim().toLowerCase();
+    return stored === requested || productUrlSlug(product) === requested || String(product.id) === requested;
+  });
+};
 
 // Category-owned specification styling only. Gender remains product data and
 // is rendered in specifications, never as a storefront badge.

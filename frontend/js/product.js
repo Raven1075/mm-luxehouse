@@ -180,8 +180,14 @@ function renderProductPage() {
   try { pathSlug = pathMatch ? decodeURIComponent(pathMatch[1]) : ''; } catch (_) { pathSlug = ''; }
   const requestedSlug = pathSlug || params.get('slug');
   const detailProduct = (typeof getProductBySlug === 'function' && getProductBySlug(requestedSlug)) || getProductById(params.get('id'));
-  if (detailProduct && (pathMatch && detailProduct.slug !== pathSlug || !pathMatch && params.get('slug'))) {
-    window.history.replaceState({}, '', `/products/${encodeURIComponent(detailProduct.slug)}`);
+  if (detailProduct && pathMatch) {
+    const canonicalSlug = detailProduct.slug || (typeof productUrlSlug === 'function' ? productUrlSlug(detailProduct) : '');
+    if (canonicalSlug && canonicalSlug !== pathSlug) {
+      window.history.replaceState({}, '', `/products/${encodeURIComponent(canonicalSlug)}`);
+    }
+  } else if (detailProduct && params.get('slug')) {
+    const canonicalSlug = detailProduct.slug || (typeof productUrlSlug === 'function' ? productUrlSlug(detailProduct) : '');
+    if (canonicalSlug) window.history.replaceState({}, '', `/products/${encodeURIComponent(canonicalSlug)}`);
   }
   if (detailProduct) applyProductSeo(detailProduct);
   if (!detailProduct) {
