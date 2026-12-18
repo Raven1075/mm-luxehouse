@@ -105,7 +105,7 @@ function renderCart() {
   document.querySelectorAll('[data-cart-subtotal]').forEach(element => { element.textContent = Number.isFinite(subtotal) ? formatMoney(subtotal) : 'Review bag'; });
   document.querySelectorAll('[data-cart-total]').forEach(element => { element.textContent = Number.isFinite(subtotal) ? formatMoney(subtotal) : 'Review bag'; });
   document.querySelectorAll('[data-cart-items]').forEach(container => {
-    container.innerHTML = cart.length ? cart.map(item => { const line = resolveCartItem(item, getProductById); if (!line.valid) return `<div class="cart-row cart-row-invalid"><div><h4>Bag item needs attention</h4><p>${escapeHtml(line.reason)}</p></div><button type="button" class="remove-item" data-cart-remove="${escapeHtml(item.key || '')}" aria-label="Remove invalid item">×</button></div>`; const { product, item: safeItem, unitPrice } = line; return `<div class="cart-row"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}"><div><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(safeItem.color)}${safeItem.variant ? ` · ${escapeHtml(safeItem.variant)}` : ''}</p><strong>${formatMoney(unitPrice)}</strong><div class="qty-controls"><button type="button" data-cart-change="-1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Decrease quantity">−</button><span>${safeItem.qty}</span><button type="button" data-cart-change="1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Increase quantity">+</button></div></div><button type="button" class="remove-item" data-cart-remove="${escapeHtml(safeItem.key)}" aria-label="Remove ${escapeHtml(product.name)}">×</button></div>`; }).join('') : '<div class="empty-cart"><span>✧</span><h4>Your bag is waiting.</h4><p>Find a detail that feels like you.</p><a href="products.html" class="btn btn-primary">Explore products <span>↗</span></a></div>';
+    container.innerHTML = cart.length ? cart.map(item => { const line = resolveCartItem(item, getProductById); if (!line.valid) return `<div class="cart-row cart-row-invalid"><div><h4>Bag item needs attention</h4><p>${escapeHtml(line.reason)}</p></div><button type="button" class="remove-item" data-cart-remove="${escapeHtml(item.key || '')}" aria-label="Remove invalid item">×</button></div>`; const { product, item: safeItem, unitPrice } = line; return `<div class="cart-row"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}"><div><h4>${escapeHtml(product.name)}</h4><p>${escapeHtml(safeItem.color)}${safeItem.variant ? ` · ${escapeHtml(safeItem.variant)}` : ''}</p><strong>${formatMoney(unitPrice)}</strong><div class="qty-controls"><button type="button" data-cart-change="-1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Decrease quantity">−</button><span>${safeItem.qty}</span><button type="button" data-cart-change="1" data-cart-key="${escapeHtml(safeItem.key)}" aria-label="Increase quantity">+</button></div></div><button type="button" class="remove-item" data-cart-remove="${escapeHtml(safeItem.key)}" aria-label="Remove ${escapeHtml(product.name)}">×</button></div>`; }).join('') : '<div class="empty-cart"><span>✧</span><h4>Your bag is waiting.</h4><p>Find a detail that feels like you.</p><a href="/products" class="btn btn-primary">Explore products <span>↗</span></a></div>';
   });
 }
 
@@ -297,7 +297,7 @@ function renderHomepageCollections() {
       const image = optimizeCloudinaryImage(product.image || product.images[0], 640);
       const collectionType = productCollectionType({ category: name, name: product.name });
       const displayName = collectionType === 'timepieces' ? 'Timepieces' : collectionType === 'scents' ? 'The Scent Edit' : collectionType === 'sneakers' ? 'Sneakers' : name;
-      const destination = collectionType ? `products.html?collection=${collectionType}` : `products.html?category=${encodeURIComponent(name)}`;
+      const destination = collectionType ? `/products?collection=${collectionType}` : `/products?category=${encodeURIComponent(name)}`;
       return `<a class="collection-card" href="${destination}" aria-label="Explore ${escapeHtml(displayName)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(displayName)} collection" loading="lazy" decoding="async"><span class="collection-overlay"><small>${String(index + 1).padStart(2, '0')} / M&amp;M LUXE COLLECTION</small><strong>${escapeHtml(displayName)}</strong><span>Explore Collection ↗</span></span></a>`;
     }).filter(Boolean);
     categoryGrid.innerHTML = cards.length ? cards.join('') : '<p class="collection-empty">New collections are being curated. Please check back soon.</p>';
@@ -315,7 +315,7 @@ function renderHomepageCollections() {
     section.hidden = matches.length === 0;
     const visible = matches.slice(0, 5);
     const link = section.querySelector(`[data-collection-link="${key}"]`);
-    if (link) link.href = `products.html?collection=${key}`;
+    if (link) link.href = `/products?collection=${key}`;
 
     // Build shortcuts from live catalogue products, then enrich them with the
     // official logo URL maintained in Admin → Brands.
@@ -343,7 +343,7 @@ function renderHomepageCollections() {
       const logoMarkup = logo
         ? `<span class="home-brand-logo"><img src="${escapeHtml(logo)}" alt="${escapeHtml(brand)} logo" loading="lazy" decoding="async"><span class="home-brand-logo-fallback" aria-hidden="true" hidden>${escapeHtml(brand.slice(0, 2).toUpperCase())}</span></span>`
         : `<span class="home-brand-logo home-brand-logo-missing" aria-hidden="true"><span>${escapeHtml(brand.slice(0, 2).toUpperCase())}</span></span>`;
-      return `<a class="home-brand-tile" href="products.html?${params.toString()}" aria-label="Shop ${escapeHtml(brand)} ${key === 'timepieces' ? 'timepieces' : key === 'scents' ? 'fragrances' : 'sneakers'}">${logoMarkup}<strong class="home-brand-wordmark">${escapeHtml(brand)}</strong><small>EXPLORE ↗</small></a>`;
+      return `<a class="home-brand-tile" href="/products?${params.toString()}" aria-label="Shop ${escapeHtml(brand)} ${key === 'timepieces' ? 'timepieces' : key === 'scents' ? 'fragrances' : 'sneakers'}">${logoMarkup}<strong class="home-brand-wordmark">${escapeHtml(brand)}</strong><small>EXPLORE ↗</small></a>`;
     }).join('')}</div></details>` : '';
     brandHost.querySelectorAll('.home-brand-logo img').forEach(image => image.addEventListener('error', () => {
       image.hidden = true;
@@ -351,7 +351,7 @@ function renderHomepageCollections() {
       if (fallback) fallback.hidden = false;
     }, { once: true }));
 
-    const moreCard = `<a class="homepage-collection-more" href="products.html?collection=${key}"><span>Explore the full collection</span><strong>View all ${key === 'timepieces' ? 'timepieces' : key === 'scents' ? 'scents' : 'sneakers'} →</strong></a>`;
+    const moreCard = `<a class="homepage-collection-more" href="/products?collection=${key}"><span>Explore the full collection</span><strong>View all ${key === 'timepieces' ? 'timepieces' : key === 'scents' ? 'scents' : 'sneakers'} →</strong></a>`;
     grid.innerHTML = visible.map(productCard).join('') + moreCard;
     setupHomepageCarousel(grid, false);
   });
@@ -406,9 +406,9 @@ function setShopLocation(latitude, longitude) {
   updateShopMap();
 }
 
-document.querySelectorAll('[data-home-category]').forEach(link => link.addEventListener('click', event => { event.preventDefault(); window.location.href = `products.html?category=${encodeURIComponent(link.dataset.homeCategory)}`; }));
+document.querySelectorAll('[data-home-category]').forEach(link => link.addEventListener('click', event => { event.preventDefault(); window.location.href = `/products?category=${encodeURIComponent(link.dataset.homeCategory)}`; }));
 document.querySelectorAll('[data-search-toggle]').forEach(button => button.addEventListener('click', () => { const panel = document.querySelector('[data-search-panel]'); panel?.classList.add('open'); document.body.classList.remove('chrome-hidden'); panel?.querySelector('input')?.focus(); }));
-function runGlobalSearch(input) { const query = input?.value.trim(); if (query) window.location.href = `products.html?q=${encodeURIComponent(query)}`; }
+function runGlobalSearch(input) { const query = input?.value.trim(); if (query) window.location.href = `/products?q=${encodeURIComponent(query)}`; }
 document.querySelectorAll('[data-global-search]').forEach(input => input.addEventListener('keydown', event => { if (event.key === 'Enter') runGlobalSearch(input); }));
 document.querySelectorAll('[data-global-search-submit]').forEach(button => button.addEventListener('click', () => runGlobalSearch(button.closest('.search-inner')?.querySelector('[data-global-search]'))));
 document.querySelectorAll('[data-global-search]').forEach(input => {

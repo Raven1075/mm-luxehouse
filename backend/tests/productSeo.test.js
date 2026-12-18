@@ -10,7 +10,7 @@ test('builds specific product metadata and merchant structured data from actual 
   }, 'https://mmluxe.co.ke');
   assert.match(seo.title, /Panerai Luminor Marina/);
   assert.match(seo.description, /Luminor Marina/);
-  assert.equal(seo.canonicalUrl, 'https://mmluxe.co.ke/product.html?slug=panerai-luminor-marina');
+  assert.equal(seo.canonicalUrl, 'https://mmluxe.co.ke/products/panerai-luminor-marina');
   assert.equal(seo.jsonLd['@type'], 'Product');
   assert.equal(seo.jsonLd.brand.name, 'Panerai');
   assert.equal(seo.jsonLd.offers.priceCurrency, 'KES');

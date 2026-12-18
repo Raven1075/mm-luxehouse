@@ -5,6 +5,30 @@ const router = express.Router();
 const storefrontBase = () => String(process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke').replace(/\/+$/, '');
 const xmlEscape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]);
 
+
+// Permanently redirect legacy product URLs to the current readable product URL.
+// Supports historical slug query strings and numeric catalogue IDs.
+router.get('/legacy-product', async (req, res, next) => {
+  try {
+    const rawSlug = String(req.query.slug || '').trim().toLowerCase();
+    const rawId = String(req.query.id || req.query.productId || '').trim();
+    let product = null;
+    if (rawSlug) product = await Product.findOne({ shopId: null, slug: rawSlug, archived: { $ne: true } }).select('slug').lean();
+    if (!product && rawId) {
+      const numericId = Number(rawId);
+      if (Number.isSafeInteger(numericId) && numericId > 0) {
+        product = await Product.findOne({ shopId: null, legacyId: numericId, archived: { $ne: true } }).select('slug').lean();
+      }
+      if (!product && /^[a-f0-9]{24}$/i.test(rawId)) {
+        product = await Product.findOne({ shopId: null, _id: rawId, archived: { $ne: true } }).select('slug').lean();
+      }
+    }
+    if (!product || !product.slug) return res.status(404).type('text').send('Product not found.');
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.redirect(301, `${storefrontBase()}/products/${encodeURIComponent(product.slug)}`);
+  } catch (error) { next(error); }
+});
+
 router.get('/sitemap.xml', async (req, res, next) => {
   try {
     const products = await Product.find({ shopId: null, archived: { $ne: true } })
@@ -14,7 +38,10 @@ router.get('/sitemap.xml', async (req, res, next) => {
     const base = storefrontBase();
     const urls = [
       { loc: `${base}/`, changefreq: 'daily', priority: '1.0' },
-      { loc: `${base}/products.html`, changefreq: 'daily', priority: '0.9' },
+      { loc: `${base}/products`, changefreq: 'daily', priority: '0.95' },
+      { loc: `${base}/products?collection=timepieces`, changefreq: 'daily', priority: '0.9' },
+      { loc: `${base}/products?collection=scents`, changefreq: 'daily', priority: '0.9' },
+      { loc: `${base}/products?collection=sneakers`, changefreq: 'daily', priority: '0.9' },
       ...products.filter(product => product.slug).map(product => ({
         loc: `${base}/products/${encodeURIComponent(product.slug)}`,
         lastmod: product.updatedAt ? new Date(product.updatedAt).toISOString() : null,

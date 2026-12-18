@@ -28,7 +28,7 @@ function getProductSeo(product = {}, storefrontBase = DEFAULT_STORE_URL) {
   const description = cleanText(descriptionSource, 170);
   const focusKeyword = cleanText(product.focusKeyword || `${brandName}${name}`.trim(), 100);
   const slug = cleanText(product.slug || '', 120).toLowerCase();
-  const canonicalUrl = `${String(storefrontBase || DEFAULT_STORE_URL).replace(/\/+$/, '')}/product.html?slug=${encodeURIComponent(slug)}`;
+  const canonicalUrl = `${String(storefrontBase || DEFAULT_STORE_URL).replace(/\/+$/, '')}/products/${encodeURIComponent(slug)}`;
   const images = [...new Set((Array.isArray(product.images) ? product.images : []).concat(product.image || []).map(image => absoluteUrl(image, storefrontBase)).filter(Boolean))];
   const imageAlt = cleanText(product.imageAltText || `${brandName}${name}${category ? ` ${category}` : ''}`.trim(), 180);
   const variants = Array.isArray(product.variants) ? product.variants : [];
@@ -75,7 +75,7 @@ function renderProductFallback(product, seo) {
   const image = seo.images[0] || '';
   const description = cleanText(product.description || product.seoDescription || seo.description, 2000);
   const price = seo.hasPrice ? `KSh ${seo.price.toLocaleString('en-KE')}` : '';
-  return `<main id="productPage"><article class="seo-product-fallback"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/products.html">Shop</a>${seo.category ? ` / ${escapeHtml(seo.category)}` : ''}</nav><h1>${escapeHtml(`${seo.brand ? `${seo.brand} ` : ''}${seo.name}`.trim())}</h1>${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(seo.imageAlt)}" width="800" height="800">` : ''}${price ? `<p><strong>${escapeHtml(price)}</strong></p>` : ''}<p>${escapeHtml(description)}</p><p><a href="/products.html">Browse more products at ${SITE_NAME}</a></p></article></main>`;
+  return `<main id="productPage"><article class="seo-product-fallback"><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/products">Shop</a>${seo.category ? ` / ${escapeHtml(seo.category)}` : ''}</nav><h1>${escapeHtml(`${seo.brand ? `${seo.brand} ` : ''}${seo.name}`.trim())}</h1>${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(seo.imageAlt)}" width="800" height="800">` : ''}${price ? `<p><strong>${escapeHtml(price)}</strong></p>` : ''}<p>${escapeHtml(description)}</p><p><a href="/products">Browse more products at ${SITE_NAME}</a></p></article></main>`;
 }
 
 module.exports = { getProductSeo, absoluteUrl, cleanText, escapeHtml, renderProductFallback };

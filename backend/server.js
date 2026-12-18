@@ -77,22 +77,22 @@ app.use('/api/seo', requireDatabase, require('./routes/seo'));
 app.get('/products/:slug', requireDatabase, async (req, res, next) => {
   try {
     const Product = require('./models/Product');
+    const { getProductSeo, renderProductFallback, escapeHtml } = require('./services/productSeo');
     const slug = String(req.params.slug || '').toLowerCase();
-    const product = await Product.findOne({ shopId: null, slug, archived: { $ne: true } }).lean();
+    const product = await Product.findOne({ shopId: null, slug, archived: { $ne: true } })
+      .populate('categoryId', 'name').populate('brandId', 'name').lean();
     if (!product) return res.status(404).sendFile(path.join(frontendDir, 'product.html'));
     const agent = String(req.get('user-agent') || '');
-    const isCrawler = /whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|linkedinbot|slackbot|discordbot|googlebot|bingbot/i.test(agent);
+    const isCrawler = /googlebot|bingbot|whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|linkedinbot|slackbot|discordbot/i.test(agent);
     if (!isCrawler) return res.sendFile(path.join(frontendDir, 'product.html'));
+
     const storefrontOrigin = String(process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke').replace(/\/+$/, '');
-    const productUrl = `${storefrontOrigin}/products/${encodeURIComponent(product.slug)}`;
-    const apiOrigin = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
-    const rawImage = (Array.isArray(product.images) && product.images[0]) || product.image || '';
-    const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${apiOrigin}/`).href) : `${storefrontOrigin}/assets/images/mm-luxe-house-logo.png`;
-    const escapeHtml = value => String(value ?? '').replace(/[&<>\"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[character]);
-    const title = product.seoTitle || `${product.name} | M&M Luxe House Kenya`;
-    const description = String(product.metaDescription || product.seoDescription || product.description || `Discover ${product.name} at M&M Luxe House in Kenya.`).replace(/\s+/g, ' ').slice(0, 170);
+    const seo = getProductSeo(product, storefrontOrigin);
+    const jsonLd = JSON.stringify(seo.jsonLd).replace(/</g, '\\u003c');
+    const content = renderProductFallback(product, seo);
+    const image = seo.images[0] || `${storefrontOrigin}/assets/images/hero-watch.webp`;
     res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.type('html').send(`<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${escapeHtml(title)}</title><meta name=\"description\" content=\"${escapeHtml(description)}\"><link rel=\"canonical\" href=\"${escapeHtml(productUrl)}\"><meta property=\"og:type\" content=\"product\"><meta property=\"og:site_name\" content=\"M&M Luxe House\"><meta property=\"og:title\" content=\"${escapeHtml(title)}\"><meta property=\"og:description\" content=\"${escapeHtml(description)}\"><meta property=\"og:url\" content=\"${escapeHtml(productUrl)}\"><meta property=\"og:image\" content=\"${escapeHtml(imageUrl)}\"><meta property=\"og:image:alt\" content=\"${escapeHtml(product.imageAltText || product.name)}\"><meta name=\"twitter:card\" content=\"summary_large_image\"></head><body><a href=\"${escapeHtml(productUrl)}\">${escapeHtml(product.name)}</a></body></html>`);
+    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(seo.title)}</title><meta name="description" content="${escapeHtml(seo.description)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="${escapeHtml(seo.canonicalUrl)}"><meta property="og:type" content="product"><meta property="og:site_name" content="M&amp;M Luxe House"><meta property="og:title" content="${escapeHtml(seo.title)}"><meta property="og:description" content="${escapeHtml(seo.description)}"><meta property="og:url" content="${escapeHtml(seo.canonicalUrl)}"><meta property="og:image" content="${escapeHtml(image)}"><meta property="og:image:alt" content="${escapeHtml(seo.imageAlt)}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">${jsonLd}</script></head><body>${content}</body></html>`);
   } catch (error) { next(error); }
 });
 
@@ -110,12 +110,18 @@ app.get('/share/product/:id', requireDatabase, async (req, res, next) => {
     const storefrontOrigin = String(process.env.STOREFRONT_BASE_URL || 'https://mmluxe.co.ke').replace(/\/+$/, '');
     const productUrl = `${storefrontOrigin}/products/${encodeURIComponent(product.slug || '')}`;
     const rawImage = (Array.isArray(product.images) && product.images[0]) || product.image || '';
-    const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${apiOrigin}/`).href) : `${apiOrigin}/assets/images/mm-luxe-house-logo.png`;
+    const imageUrl = rawImage ? (/^https?:\/\//i.test(rawImage) ? rawImage : new URL(rawImage.replace(/^\//, ''), `${apiOrigin}/`).href) : `${storefrontOrigin}/assets/images/hero-watch.webp`;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
     const title = product.seoTitle || `${product.name} | M&M Luxe House Kenya`;
     const description = String(product.metaDescription || product.seoDescription || product.description || `Discover ${product.name} at M&M Luxe House in Kenya.`).replace(/\s+/g, ' ').slice(0, 170);
+    const agent = String(req.get('user-agent') || '');
+    const isCrawler = /whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|linkedinbot|slackbot|discordbot|googlebot|bingbot/i.test(agent);
+    if (!isCrawler) {
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.redirect(301, productUrl);
+    }
     res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="${escapeHtml(productUrl)}"><meta property="og:type" content="product"><meta property="og:site_name" content="M&M Luxe House"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(productUrl)}"><meta property="og:image" content="${escapeHtml(imageUrl)}"><meta property="og:image:alt" content="${escapeHtml(product.imageAltText || product.name)}"><meta name="twitter:card" content="summary_large_image"><meta http-equiv="refresh" content="0;url=${escapeHtml(productUrl)}"></head><body><p>Opening <a href="${escapeHtml(productUrl)}">${escapeHtml(product.name)}</a> at M&amp;M Luxe House…</p><script>location.replace(${JSON.stringify(productUrl)});</script></body></html>`);
+    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="${escapeHtml(productUrl)}"><meta property="og:type" content="product"><meta property="og:site_name" content="M&M Luxe House"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${escapeHtml(productUrl)}"><meta property="og:image" content="${escapeHtml(imageUrl)}"><meta property="og:image:alt" content="${escapeHtml(product.imageAltText || product.name)}"><meta name="twitter:card" content="summary_large_image"></head><body><a href="${escapeHtml(productUrl)}">${escapeHtml(product.name)}</a></body></html>`);
   } catch (error) { next(error); }
 });
 
