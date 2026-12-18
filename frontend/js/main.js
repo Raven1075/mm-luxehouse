@@ -443,6 +443,8 @@ document.querySelectorAll('[data-order-whatsapp]').forEach(button => button.addE
 document.querySelectorAll('.whatsapp-float').forEach(link => link.addEventListener('click', event => { event.preventDefault(); const message = encodeURIComponent("Hello M&M Luxe House! I'd like to make an enquiry about your products. Could you please assist me?"); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
 
 function scheduleStorefrontBrandLoad() {
+  // Brand metadata is only rendered on the homepage; avoid an unnecessary API request on checkout and other pages.
+  if (!document.querySelector('[data-category-showcase]')) return;
   const start = () => { if (!storefrontBrandsLoaded) loadStorefrontBrands(); };
   if ('requestIdleCallback' in window) window.requestIdleCallback(start, { timeout: 1200 });
   else window.setTimeout(start, 500);
