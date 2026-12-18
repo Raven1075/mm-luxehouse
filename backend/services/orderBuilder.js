@@ -126,7 +126,7 @@ function buildOrder(body, ctx) {
         fee: deliveryFee, feePending, source, estate, street, landmark, instructions, gps
       },
       total,
-      legalAcceptance: { termsVersion: '2026-11-19', privacyVersion: '2026-11-19', acceptedAt: new Date() },
+      legalAcceptance: { termsVersion: '2026-12-18', privacyVersion: '2026-12-18', acceptedAt: new Date() },
       payment: { method: paymentMethod, status: paymentMethod === 'pod' ? 'pay_on_delivery' : feePending ? 'awaiting_delivery_confirmation' : 'pending', currency: 'KES' }
     }
   };
