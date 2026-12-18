@@ -36,6 +36,18 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === 'GET' || request.method === 'HEAD') {
+      // Serve the storefront homepage for the root URL without redirecting.
+      // This is required because html_handling is set to 'none'.
+      if (url.pathname === '/') {
+        const homepageUrl = new URL('/index.html', request.url);
+        const homepageRequest = new Request(homepageUrl, {
+          method: request.method,
+          headers: request.headers,
+          redirect: 'manual'
+        });
+        return env.ASSETS.fetch(homepageRequest);
+      }
+
       const match = url.pathname.match(PRODUCT_PATH);
       if (match) {
         const userAgent = request.headers.get('user-agent') || '';
