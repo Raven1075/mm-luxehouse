@@ -2,8 +2,8 @@ const CART_KEY = 'mmLuxeCart';
 const THEME_KEY = 'mmLuxeTheme';
 const SHOP_LOCATION_KEY = 'mmLuxeShopLocation';
 const DEFAULT_SHOP_LOCATION = { latitude: -1.2861188290694032, longitude: 36.82796944944095 };
-const LOGO_LIGHT = 'assets/images/mm-luxe-house-logo.png';
-const LOGO_DARK = 'assets/images/mm-luxe-house-logo-dark.png';
+const LOGO_LIGHT = 'assets/images/mm-luxe-house-logo.webp';
+const LOGO_DARK = 'assets/images/mm-luxe-house-logo-dark.webp';
 let cart = [];
 
 try { cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); } catch { cart = []; }
@@ -25,9 +25,27 @@ function productPriceMarkup(product) {
 
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]); }
 
+// Request appropriately sized, automatically formatted Cloudinary images for storefront cards.
+// Non-Cloudinary and signed/query-string URLs are left untouched.
+function optimizeCloudinaryImage(value, width = 640) {
+  const raw = String(value || '');
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (url.hostname !== 'res.cloudinary.com' || url.search) return raw;
+    const marker = '/image/upload/';
+    const markerIndex = url.pathname.indexOf(marker);
+    if (markerIndex < 0) return raw;
+    const remainder = url.pathname.slice(markerIndex + marker.length);
+    if (!/^v\d+\//.test(remainder)) return raw;
+    const safeWidth = Math.max(240, Math.min(1200, Math.round(Number(width) || 640)));
+    url.pathname = `${url.pathname.slice(0, markerIndex + marker.length)}f_auto,q_auto,w_${safeWidth},c_limit/${remainder}`;
+    return url.href;
+  } catch { return raw; }
+}
+
 function productCard(product) {
   const availability = product.available ? '<span class="product-availability">In stock</span>' : '<span class="product-availability sold-out">Coming soon</span>';
-  const images = [...new Set(product.images?.length ? product.images : [product.image].filter(Boolean))];
+  const images = [...new Set((product.images?.length ? product.images : [product.image].filter(Boolean)).map(image => optimizeCloudinaryImage(image, 640)))];
   const labelNames = { best_selling: 'BEST SELLERS', new: 'NEW', limited: 'LIMITED', hot_deals: 'HOT DEALS' };
   const labelValues = [...(product.labels || []).map(label => labelNames[label]).filter(Boolean), ...(product.customLabels || [])]
     .filter((label, index, all) => all.findIndex(item => item.toLowerCase() === label.toLowerCase()) === index);
@@ -41,7 +59,7 @@ function productCard(product) {
   });
   const tagMarkup = !labelValues.length && legacyTag && !legacyMetadata ? `<span class="product-tag">${escapeHtml(legacyTag)}</span>` : '';
   const purchaseActions = product.available ? `<div class="product-actions"><button type="button" class="quick-add product-card-action" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)} to bag" title="Add the first option to your bag"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span>Add to Bag</span></button><button type="button" class="quick-add product-card-action product-buy-now" data-buy-now-card="${product.id}" aria-label="Buy ${escapeHtml(product.name)} now"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m13 2-9 12h7l-1 8 10-13h-7l0-7Z"/></svg><span>Buy Now</span></button></div>` : `<div class="product-actions product-actions-unavailable"><span class="product-availability sold-out">Coming soon</span><a href="/products/${encodeURIComponent(product.slug || product.id)}" class="card-link">View details</a></div>`;
-  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="/products/${encodeURIComponent(product.slug || product.id)}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.imageAltText || product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="/products/${encodeURIComponent(product.slug || product.id)}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div>${purchaseActions}</div></article>`;
+  return `<article class="product-card"><a class="product-image" data-images="${escapeHtml(JSON.stringify(images))}" href="/products/${encodeURIComponent(product.slug || product.id)}" aria-label="View ${escapeHtml(product.name)}"><img src="${escapeHtml(images[0] || product.image)}" alt="${escapeHtml(product.imageAltText || product.name)}" loading="lazy" decoding="async">${tagMarkup}${labels ? `<span class="product-labels">${labels}</span>` : ''}</a><div class="product-info"><h3><a href="/products/${encodeURIComponent(product.slug || product.id)}">${escapeHtml(product.name)}</a></h3><div class="product-meta"><span class="product-price">${productPriceMarkup(product)}</span>${availability}</div>${purchaseActions}</div></article>`;
 }
 
 function productSkeletons(count = 4) {
@@ -276,7 +294,7 @@ function renderHomepageCollections() {
       // Stable image assignment: each category always uses its own first alphabetically
       // sorted product with an image, rather than choosing a different image on refresh.
       const product = matching[0];
-      const image = product.image || product.images[0];
+      const image = optimizeCloudinaryImage(product.image || product.images[0], 640);
       const collectionType = productCollectionType({ category: name, name: product.name });
       const displayName = collectionType === 'timepieces' ? 'Timepieces' : collectionType === 'scents' ? 'The Scent Edit' : collectionType === 'sneakers' ? 'Sneakers' : name;
       const destination = collectionType ? `products.html?collection=${collectionType}` : `products.html?category=${encodeURIComponent(name)}`;
@@ -359,7 +377,27 @@ function updateShopMap() {
   const mapUrl = `https://maps.google.com/maps?q=${location.latitude},${location.longitude}&z=17&ll=${location.latitude},${location.longitude}&output=embed`;
   const mapsLink = `https://www.google.com/maps?q=${location.latitude},${location.longitude}&z=17&ll=${location.latitude},${location.longitude}`;
   const directionsLink = getDirectionsUrl(location);
-  document.querySelectorAll('.footer-map iframe').forEach(frame => { frame.src = mapUrl; });
+  document.querySelectorAll('.footer-map iframe').forEach(frame => {
+    frame.dataset.mapSrc = mapUrl;
+    if (frame.dataset.mapLoaded === 'true') {
+      if (frame.src !== mapUrl) frame.src = mapUrl;
+      return;
+    }
+    if (!('IntersectionObserver' in window)) {
+      frame.src = mapUrl;
+      frame.dataset.mapLoaded = 'true';
+      return;
+    }
+    if (frame.dataset.mapObserved === 'true') return;
+    frame.dataset.mapObserved = 'true';
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      frame.src = frame.dataset.mapSrc;
+      frame.dataset.mapLoaded = 'true';
+      observer.disconnect();
+    }, { rootMargin: '500px 0px' });
+    observer.observe(frame);
+  });
   document.querySelectorAll('.footer-location a[data-location-link]').forEach(link => { link.href = mapsLink; });
   document.querySelectorAll('.footer-location .directions-link').forEach(link => { link.href = directionsLink; });
 }
@@ -406,7 +444,15 @@ document.querySelectorAll('[data-global-search]').forEach(input => {
 document.querySelectorAll('[data-order-whatsapp]').forEach(button => button.addEventListener('click', () => { if (!cart.length) { showToast('Your bag is empty'); return; } const resolved = cart.map(item => resolveCartItem(item, getProductById)); if (resolved.some(line => !line.valid)) { showToast('Please review the items in your bag before ordering'); return; } const lines = resolved.map(line => `${line.item.qty}× ${line.product.name}${line.item.variant ? ` (${line.item.variant})` : ''} · ${formatMoney(line.lineTotal)}`); const message = encodeURIComponent(`Hello M&M Luxe House! I'm interested in the items in my shopping cart. Could you please assist me with placing my order?\n\n${lines.join('\n')}\n\nCart total: ${formatMoney(cartSubtotal())}`); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
 document.querySelectorAll('.whatsapp-float').forEach(link => link.addEventListener('click', event => { event.preventDefault(); const message = encodeURIComponent("Hello M&M Luxe House! I'd like to make an enquiry about your products. Could you please assist me?"); window.open(`https://wa.me/254790056640?text=${message}`, '_blank', 'noopener'); }));
 
-loadStorefrontBrands();
+function scheduleStorefrontBrandLoad() {
+  const start = () => { if (!storefrontBrandsLoaded) loadStorefrontBrands(); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(start, { timeout: 1200 });
+  else window.setTimeout(start, 500);
+}
+if (storefrontCatalogueLoading) {
+  document.addEventListener('mm-luxe-catalogue-loaded', scheduleStorefrontBrandLoad, { once: true });
+  window.setTimeout(scheduleStorefrontBrandLoad, 3000);
+} else scheduleStorefrontBrandLoad();
 
 document.addEventListener('mm-luxe-catalogue-loaded', () => {
   // Keep old/unresolvable rows visible for customer review; never silently drop them.
