@@ -70,7 +70,8 @@ const ordersRouter = require('./routes/orders');
 app.use('/api/orders', requireDatabase, ordersRouter);
 
 app.use('/api/catalogue', requireDatabase, require('./routes/catalogue'));
-app.use('/api/seo', requireDatabase, require('./routes/seo'));
+// SEO endpoints handle database outages gracefully and must remain crawlable.
+app.use('/api/seo', require('./routes/seo'));
 
 // Pretty product URLs live on the storefront domain. Human visitors receive the
 // product page; WhatsApp/Facebook crawlers receive server-rendered Open Graph tags.

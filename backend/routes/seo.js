@@ -29,30 +29,58 @@ router.get('/legacy-product', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.get('/sitemap.xml', async (req, res, next) => {
+// Keep the last successfully generated sitemap in memory. Search crawlers must
+// still receive a valid XML document during a brief MongoDB reconnect/cold start.
+let cachedSitemapXml = null;
+let cachedSitemapAt = 0;
+const SITEMAP_CACHE_MS = 10 * 60 * 1000;
+
+function buildSitemapXml(products = []) {
+  const base = storefrontBase();
+  const urls = [
+    { loc: `${base}/`, changefreq: 'daily', priority: '1.0' },
+    { loc: `${base}/products`, changefreq: 'daily', priority: '0.95' },
+    { loc: `${base}/products?collection=timepieces`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${base}/products?collection=scents`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${base}/products?collection=sneakers`, changefreq: 'daily', priority: '0.9' },
+    ...products.filter(product => product.slug).map(product => ({
+      loc: `${base}/products/${encodeURIComponent(product.slug)}`,
+      lastmod: product.updatedAt ? new Date(product.updatedAt).toISOString() : null,
+      changefreq: 'weekly', priority: '0.8'
+    }))
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(url => `<url><loc>${xmlEscape(url.loc)}</loc>${url.lastmod ? `<lastmod>${xmlEscape(url.lastmod)}</lastmod>` : ''}<changefreq>${url.changefreq}</changefreq><priority>${url.priority}</priority></url>`).join('')}</urlset>`;
+}
+
+router.get('/sitemap.xml', async (req, res) => {
   try {
+    const now = Date.now();
+    if (cachedSitemapXml && now - cachedSitemapAt < SITEMAP_CACHE_MS) {
+      res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600', 'X-Sitemap-Source': 'cache' });
+      return res.status(200).send(cachedSitemapXml);
+    }
+    // Avoid querying MongoDB while it is disconnected; serve last known-good XML
+    // or a valid static baseline so crawlers never receive a database 503 here.
+    if (require('mongoose').connection.readyState !== 1) {
+      const xml = cachedSitemapXml || buildSitemapXml();
+      res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600', 'X-Sitemap-Source': cachedSitemapXml ? 'stale-cache' : 'fallback' });
+      return res.status(200).send(xml);
+    }
     const products = await Product.find({ shopId: null, archived: { $ne: true } })
-      .select('slug updatedAt available stockQuantity')
+      .select('slug updatedAt')
       .sort({ legacyId: 1 })
+      .maxTimeMS(5000)
       .lean();
-    const base = storefrontBase();
-    const urls = [
-      { loc: `${base}/`, changefreq: 'daily', priority: '1.0' },
-      { loc: `${base}/products`, changefreq: 'daily', priority: '0.95' },
-      { loc: `${base}/products?collection=timepieces`, changefreq: 'daily', priority: '0.9' },
-      { loc: `${base}/products?collection=scents`, changefreq: 'daily', priority: '0.9' },
-      { loc: `${base}/products?collection=sneakers`, changefreq: 'daily', priority: '0.9' },
-      ...products.filter(product => product.slug).map(product => ({
-        loc: `${base}/products/${encodeURIComponent(product.slug)}`,
-        lastmod: product.updatedAt ? new Date(product.updatedAt).toISOString() : null,
-        changefreq: 'weekly',
-        priority: '0.8'
-      }))
-    ];
-    const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(url => `<url><loc>${xmlEscape(url.loc)}</loc>${url.lastmod ? `<lastmod>${xmlEscape(url.lastmod)}</lastmod>` : ''}<changefreq>${url.changefreq}</changefreq><priority>${url.priority}</priority></url>`).join('')}</urlset>`;
-    res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600' });
-    res.send(body);
-  } catch (error) { next(error); }
+    cachedSitemapXml = buildSitemapXml(products);
+    cachedSitemapAt = now;
+    res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=300, s-maxage=600', 'X-Sitemap-Source': 'database' });
+    return res.status(200).send(cachedSitemapXml);
+  } catch (error) {
+    console.error('Sitemap generation failed:', error);
+    const xml = cachedSitemapXml || buildSitemapXml();
+    res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=120', 'X-Sitemap-Source': cachedSitemapXml ? 'stale-cache' : 'fallback' });
+    return res.status(200).send(xml);
+  }
 });
 
 router.get('/robots.txt', (req, res) => {

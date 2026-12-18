@@ -100,6 +100,23 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/sitemap.xml') {
+      // Keep the public sitemap on the storefront domain. The API responds with
+      // cached/fallback XML during database reconnects rather than a 503.
+      const sitemapUrl = new URL('/api/seo/sitemap.xml', API_ORIGIN);
+      try {
+        const sitemapResponse = await fetch(new Request(sitemapUrl, { method: request.method, headers: request.headers, redirect: 'follow' }));
+        if (!sitemapResponse.ok) throw new Error(`Sitemap upstream returned ${sitemapResponse.status}`);
+        const headers = new Headers(sitemapResponse.headers);
+        headers.set('content-type', 'application/xml; charset=utf-8');
+        headers.set('cache-control', 'public, max-age=300, s-maxage=600');
+        return new Response(request.method === 'HEAD' ? null : sitemapResponse.body, { status: 200, headers });
+      } catch (_) {
+        const fallback = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://mmluxe.co.ke/</loc></url><url><loc>https://mmluxe.co.ke/products</loc></url><url><loc>https://mmluxe.co.ke/products?collection=timepieces</loc></url><url><loc>https://mmluxe.co.ke/products?collection=scents</loc></url><url><loc>https://mmluxe.co.ke/products?collection=sneakers</loc></url></urlset>`;
+        return new Response(request.method === 'HEAD' ? null : fallback, { status: 200, headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=120', 'x-sitemap-source': 'worker-fallback' } });
+      }
+    }
+
     if (request.method === 'GET' || request.method === 'HEAD') {
       // Canonical shop routes: /products and all three catalogue collections.
       // Collection aliases are normalized to the storefront's canonical keys.
