@@ -2,7 +2,7 @@ const express = require('express');
 const { publicStorefrontCatalogue, publicHomeCatalogue, publicProduct } = require('../services/catalogue');
 const Product = require('../models/Product');
 const Brand = require('../models/Brand');
-const { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, getJson, setJson } = require('../services/cache');
+const { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, STOREFRONT_BRANDS_KEY, getJson, setJson } = require('../services/cache');
 
 const router = express.Router();
 
@@ -10,12 +10,16 @@ const router = express.Router();
 // belonging to the public storefront are exposed; admin routes remain protected.
 router.get('/brands', async (req, res, next) => {
   try {
-    res.set('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=600');
+    res.set('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800');
+    const cached = await getJson(STOREFRONT_BRANDS_KEY);
+    if (cached) return res.json(cached);
     const brands = await Brand.find({ shopId: null, active: true })
       .select('name slug category logo featured sortOrder')
       .sort({ featured: -1, sortOrder: 1, name: 1 })
       .lean();
-    res.json({ brands });
+    const payload = { brands };
+    await setJson(STOREFRONT_BRANDS_KEY, payload, 300);
+    res.json(payload);
   } catch (error) { next(error); }
 });
 
@@ -27,7 +31,7 @@ router.get('/', async (req, res, next) => {
     const cached = await getJson(cacheKey);
     if (cached) return res.json(cached);
     const catalogue = isHomeView ? await publicHomeCatalogue() : await publicStorefrontCatalogue();
-    await setJson(cacheKey, catalogue, 60);
+    await setJson(cacheKey, catalogue, isHomeView ? 300 : 60);
     res.json(catalogue);
   } catch (error) { next(error); }
 });

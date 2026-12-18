@@ -1,7 +1,8 @@
 const { createClient } = require('redis');
 
 const STOREFRONT_CATALOGUE_KEY = 'mm-luxe:storefront-catalogue:v1';
-const STOREFRONT_HOME_CATALOGUE_KEY = 'mm-luxe:storefront-home:v1';
+const STOREFRONT_HOME_CATALOGUE_KEY = 'mm-luxe:storefront-home:v2';
+const STOREFRONT_BRANDS_KEY = 'mm-luxe:storefront-brands:v1';
 let client = null;
 let ready = false;
 const memoryCache = new Map();
@@ -51,8 +52,9 @@ async function setJson(key, value, seconds) {
 async function invalidateStorefrontCatalogue() {
   memoryCache.delete(STOREFRONT_CATALOGUE_KEY);
   memoryCache.delete(STOREFRONT_HOME_CATALOGUE_KEY);
+  memoryCache.delete(STOREFRONT_BRANDS_KEY);
   if (!ready || !client) return;
-  try { await client.del([STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY]); }
+  try { await client.del([STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, STOREFRONT_BRANDS_KEY]); }
   catch (error) { console.warn(`Redis cache invalidation failed: ${error.message}`); }
 }
 
@@ -62,4 +64,4 @@ async function closeCache() {
   if (client?.isOpen) await client.quit();
 }
 
-module.exports = { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, connectCache, getJson, setJson, invalidateStorefrontCatalogue, isRedisReady, closeCache };
+module.exports = { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, STOREFRONT_BRANDS_KEY, connectCache, getJson, setJson, invalidateStorefrontCatalogue, isRedisReady, closeCache };

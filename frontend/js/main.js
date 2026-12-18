@@ -265,7 +265,7 @@ async function loadStorefrontBrands() {
   if (storefrontBrandsLoaded) return;
   storefrontBrandsLoaded = true;
   try {
-    const response = await fetch(window.MM_CONFIG.apiUrl('/api/catalogue/brands'), { cache: 'no-store' });
+    const response = await fetch(window.MM_CONFIG.apiUrl('/api/catalogue/brands'));
     const body = await response.json();
     storefrontBrands = response.ok && Array.isArray(body.brands) ? body.brands : [];
   } catch { storefrontBrands = []; }
@@ -377,26 +377,24 @@ function updateShopMap() {
   const mapUrl = `https://maps.google.com/maps?q=${location.latitude},${location.longitude}&z=17&ll=${location.latitude},${location.longitude}&output=embed`;
   const mapsLink = `https://www.google.com/maps?q=${location.latitude},${location.longitude}&z=17&ll=${location.latitude},${location.longitude}`;
   const directionsLink = getDirectionsUrl(location);
-  document.querySelectorAll('.footer-map iframe').forEach(frame => {
+  document.querySelectorAll('.footer-map').forEach(container => {
+    const frame = container.querySelector('iframe');
+    const loadButton = container.querySelector('[data-load-shop-map]');
+    if (!frame) return;
     frame.dataset.mapSrc = mapUrl;
     if (frame.dataset.mapLoaded === 'true') {
       if (frame.src !== mapUrl) frame.src = mapUrl;
       return;
     }
-    if (!('IntersectionObserver' in window)) {
-      frame.src = mapUrl;
-      frame.dataset.mapLoaded = 'true';
-      return;
+    if (loadButton && loadButton.dataset.mapClickReady !== 'true') {
+      loadButton.dataset.mapClickReady = 'true';
+      loadButton.addEventListener('click', () => {
+        frame.src = frame.dataset.mapSrc || mapUrl;
+        frame.hidden = false;
+        frame.dataset.mapLoaded = 'true';
+        loadButton.hidden = true;
+      }, { once: true });
     }
-    if (frame.dataset.mapObserved === 'true') return;
-    frame.dataset.mapObserved = 'true';
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      frame.src = frame.dataset.mapSrc;
-      frame.dataset.mapLoaded = 'true';
-      observer.disconnect();
-    }, { rootMargin: '500px 0px' });
-    observer.observe(frame);
   });
   document.querySelectorAll('.footer-location a[data-location-link]').forEach(link => { link.href = mapsLink; });
   document.querySelectorAll('.footer-location .directions-link').forEach(link => { link.href = directionsLink; });

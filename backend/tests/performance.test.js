@@ -96,12 +96,15 @@ test('homepage catalogue keeps storefront card data but omits heavy detail-only 
 });
 
 test('catalogue invalidation clears both full and compact homepage cache entries', async () => {
-  const { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, getJson, setJson, invalidateStorefrontCatalogue } = require('../services/cache');
+  const { STOREFRONT_CATALOGUE_KEY, STOREFRONT_HOME_CATALOGUE_KEY, STOREFRONT_BRANDS_KEY, getJson, setJson, invalidateStorefrontCatalogue } = require('../services/cache');
   await setJson(STOREFRONT_CATALOGUE_KEY, { full: true }, 30);
   await setJson(STOREFRONT_HOME_CATALOGUE_KEY, { compact: true }, 30);
+  await setJson(STOREFRONT_BRANDS_KEY, { brands: [{ name: 'Test' }] }, 30);
   assert.deepEqual(await getJson(STOREFRONT_CATALOGUE_KEY), { full: true });
   assert.deepEqual(await getJson(STOREFRONT_HOME_CATALOGUE_KEY), { compact: true });
+  assert.deepEqual(await getJson(STOREFRONT_BRANDS_KEY), { brands: [{ name: 'Test' }] });
   await invalidateStorefrontCatalogue();
   assert.equal(await getJson(STOREFRONT_CATALOGUE_KEY), null);
   assert.equal(await getJson(STOREFRONT_HOME_CATALOGUE_KEY), null);
+  assert.equal(await getJson(STOREFRONT_BRANDS_KEY), null);
 });

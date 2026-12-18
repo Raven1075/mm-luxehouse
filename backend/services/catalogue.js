@@ -99,9 +99,16 @@ function catalogueFromProducts(products, categoryNames) {
   return { products: rows, getProductById: id => rows.find(product => product.id === Number(id)) };
 }
 
-async function loadStorefrontCatalogue() {
+async function loadStorefrontCatalogue(options = {}) {
+  const homeView = options.homeView === true;
+  // The homepage only needs card, price, variation and category-classification
+  // fields. Avoid transferring long descriptions, videos and other detail data
+  // from MongoDB on the critical homepage request.
+  const homeProjection = 'legacyId sku categoryId brandId slug seoTitle metaDescription focusKeyword secondaryKeywords seoDescription imageAltText name price salePrice tag labels customLabels available archived isNew image images colors models variants variationsEnabled defaultVariantId brand productType watchType gender attributes stockQuantity';
+  const productQuery = Product.find({ shopId: null, archived: { $ne: true } });
+  if (homeView) productQuery.select(homeProjection);
   const [products, categories] = await Promise.all([
-    Product.find({ shopId: null, archived: { $ne: true } }).populate('categoryId', 'name attributes').populate('brandId', 'name slug active').sort({ legacyId: 1 }).lean(),
+    productQuery.populate('categoryId', 'name attributes').populate('brandId', 'name slug active').sort({ legacyId: 1 }).lean(),
     Category.find({ shopId: null, active: { $ne: false } }).select('_id name parentId attributes active').lean()
   ]);
   if (!products.length) return fallbackCatalogue;
@@ -153,7 +160,9 @@ function compactHomeCatalogue(catalogue) {
 }
 
 async function publicHomeCatalogue() {
-  return compactHomeCatalogue(await publicStorefrontCatalogue());
+  const catalogue = await loadStorefrontCatalogue({ homeView: true });
+  const categories = [...new Set(catalogue.products.map(product => product.category))];
+  return compactHomeCatalogue({ categories: ['All', ...categories], products: catalogue.products });
 }
 
 module.exports = { normaliseKeyFeatures, publicProduct, catalogueFromProducts, loadStorefrontCatalogue, publicStorefrontCatalogue, compactHomeCatalogue, publicHomeCatalogue, Category };
