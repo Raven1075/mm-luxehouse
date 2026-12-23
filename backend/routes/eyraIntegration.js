@@ -1,6 +1,9 @@
 const express = require('express');
 const crypto = require('crypto');
 const Order = require('../models/Order');
+const Product = require('../models/Product');
+const Category = require('../models/Category');
+const Brand = require('../models/Brand');
 const AdminAuditLog = require('../models/AdminAuditLog');
 const { STATUSES, canTransition } = require('../services/orderWorkflow');
 
@@ -38,6 +41,65 @@ function verifyEyraRequest(req, res, next) {
 }
 
 router.use(verifyEyraRequest);
+
+
+router.get('/management/catalogue', async (req, res, next) => {
+  try {
+    const page = Math.max(1, Math.min(100000, Number.parseInt(req.query.page, 10) || 1));
+    const limit = Math.max(1, Math.min(100, Number.parseInt(req.query.limit, 10) || 50));
+    const search = String(req.query.search || '').trim().slice(0, 100);
+    const filter = { shopId: null, archived: { $ne: true } };
+    if (search) {
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\
+router.get('/orders',');
+      filter.$or = [
+        { name: new RegExp(escaped, 'i') },
+        { sku: new RegExp(escaped, 'i') },
+        { brand: new RegExp(escaped, 'i') }
+      ];
+    }
+    const [products, total, categories, brands] = await Promise.all([
+      Product.find(filter)
+        .select('legacyId sku name slug categoryId brandId brand price salePrice available archived image images colors variants variationsEnabled stockQuantity createdAt updatedAt')
+        .populate('categoryId', 'name slug')
+        .populate('brandId', 'name slug')
+        .sort({ updatedAt: -1, name: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments(filter),
+      Category.find({ shopId: null }).select('name slug active parentId sortOrder').sort({ sortOrder: 1, name: 1 }).lean(),
+      Brand.find({ shopId: null }).select('name slug category active featured sortOrder').sort({ sortOrder: 1, name: 1 }).lean()
+    ]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      products: products.map(product => ({
+        id: String(product._id),
+        legacyId: product.legacyId,
+        sku: product.sku || '',
+        name: product.name,
+        slug: product.slug,
+        category: product.categoryId?.name || '',
+        categoryId: product.categoryId?._id ? String(product.categoryId._id) : '',
+        brand: product.brandId?.name || product.brand || '',
+        brandId: product.brandId?._id ? String(product.brandId._id) : '',
+        price: Number(product.price) || 0,
+        salePrice: product.salePrice == null ? null : Number(product.salePrice),
+        available: product.available !== false,
+        image: product.image || '',
+        images: product.images || [],
+        colors: product.colors || [],
+        variants: (product.variants || []).map(v => ({ id: String(v._id), name: v.name, price: v.price ?? null, salePrice: v.salePrice ?? null })),
+        variationsEnabled: !!product.variationsEnabled,
+        stockQuantity: product.stockQuantity ?? null,
+        updatedAt: product.updatedAt
+      })),
+      categories: categories.map(c => ({ id: String(c._id), name: c.name, slug: c.slug, active: c.active !== false, parentId: c.parentId ? String(c.parentId) : null })),
+      brands: brands.map(b => ({ id: String(b._id), name: b.name, slug: b.slug, category: b.category, active: b.active !== false, featured: !!b.featured })),
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+    });
+  } catch (error) { next(error); }
+});
 
 router.get('/orders', async (req, res, next) => {
   try {
