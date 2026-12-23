@@ -100,6 +100,131 @@ router.get('/management/catalogue', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+function cleanText(value, max) {
+  return typeof value === 'string' && value.trim() && value.trim().length <= max && !/[<>]/.test(value)
+    ? value.trim() : null;
+}
+function slugify(value) {
+  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
+}
+
+router.patch('/management/products/:id', async (req, res, next) => {
+  try {
+    const allowed = ['name', 'price', 'salePrice', 'available', 'stockQuantity'];
+    if (Object.keys(req.body || {}).length === 0 || Object.keys(req.body || {}).some(key => !allowed.includes(key))) {
+      return res.status(400).json({ error: 'invalid_product_fields' });
+    }
+    const product = await Product.findOne({ _id: req.params.id, shopId: null, archived: { $ne: true } });
+    if (!product) return res.status(404).json({ error: 'product_not_found' });
+    const update = {};
+    if (req.body.name !== undefined) {
+      const name = cleanText(req.body.name, 160);
+      if (!name) return res.status(400).json({ error: 'invalid_product_name' });
+      update.name = name;
+    }
+    if (req.body.price !== undefined) {
+      const price = Number(req.body.price);
+      if (!Number.isFinite(price) || price < 0) return res.status(400).json({ error: 'invalid_price' });
+      update.price = price;
+    }
+    if (req.body.salePrice !== undefined) {
+      const salePrice = req.body.salePrice === null || req.body.salePrice === '' ? null : Number(req.body.salePrice);
+      const regular = update.price ?? product.price;
+      if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > regular)) return res.status(400).json({ error: 'invalid_sale_price' });
+      update.salePrice = salePrice;
+    }
+    if (req.body.available !== undefined) {
+      if (typeof req.body.available !== 'boolean') return res.status(400).json({ error: 'invalid_availability' });
+      update.available = req.body.available;
+    }
+    if (req.body.stockQuantity !== undefined) {
+      const stock = req.body.stockQuantity === null ? null : Number(req.body.stockQuantity);
+      if (stock !== null && (!Number.isInteger(stock) || stock < 0)) return res.status(400).json({ error: 'invalid_stock_quantity' });
+      update.stockQuantity = stock;
+    }
+    if (update.price !== undefined && update.salePrice === undefined && product.salePrice != null && product.salePrice > update.price) {
+      return res.status(400).json({ error: 'sale_price_exceeds_regular_price' });
+    }
+    Object.assign(product, update);
+    await product.save();
+    await AdminAuditLog.create({ shopId: null, action: 'product.updated_via_eyra', entityType: 'Product', entityId: String(product._id), metadata: update, ip: 'EYRA server integration' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ product: { id: String(product._id), name: product.name, price: product.price, salePrice: product.salePrice, available: product.available, stockQuantity: product.stockQuantity, updatedAt: product.updatedAt } });
+  } catch (error) { next(error); }
+});
+
+router.post('/management/categories', async (req, res, next) => {
+  try {
+    const name = cleanText(req.body?.name, 80);
+    if (!name) return res.status(400).json({ error: 'invalid_category_name' });
+    const slug = slugify(name);
+    if (!slug) return res.status(400).json({ error: 'invalid_category_name' });
+    const exists = await Category.exists({ shopId: null, slug });
+    if (exists) return res.status(409).json({ error: 'category_already_exists' });
+    const category = await Category.create({ shopId: null, name, slug, active: true, sortOrder: 0, attributes: [] });
+    await AdminAuditLog.create({ shopId: null, action: 'category.created_via_eyra', entityType: 'Category', entityId: String(category._id), metadata: { name }, ip: 'EYRA server integration' });
+    res.status(201).json({ category: { id: String(category._id), name: category.name, slug: category.slug, active: category.active } });
+  } catch (error) { next(error); }
+});
+
+router.patch('/management/categories/:id', async (req, res, next) => {
+  try {
+    const allowed = ['name', 'active'];
+    if (!Object.keys(req.body || {}).length || Object.keys(req.body || {}).some(key => !allowed.includes(key))) return res.status(400).json({ error: 'invalid_category_fields' });
+    const category = await Category.findOne({ _id: req.params.id, shopId: null });
+    if (!category) return res.status(404).json({ error: 'category_not_found' });
+    if (req.body.name !== undefined) {
+      const name = cleanText(req.body.name, 80);
+      if (!name) return res.status(400).json({ error: 'invalid_category_name' });
+      const slug = slugify(name);
+      if (await Category.exists({ shopId: null, slug, _id: { $ne: category._id } })) return res.status(409).json({ error: 'category_already_exists' });
+      category.name = name; category.slug = slug;
+    }
+    if (req.body.active !== undefined) {
+      if (typeof req.body.active !== 'boolean') return res.status(400).json({ error: 'invalid_category_active' });
+      category.active = req.body.active;
+    }
+    await category.save();
+    await AdminAuditLog.create({ shopId: null, action: 'category.updated_via_eyra', entityType: 'Category', entityId: String(category._id), metadata: req.body, ip: 'EYRA server integration' });
+    res.json({ category: { id: String(category._id), name: category.name, slug: category.slug, active: category.active } });
+  } catch (error) { next(error); }
+});
+
+router.post('/management/brands', async (req, res, next) => {
+  try {
+    const name = cleanText(req.body?.name, 100);
+    const category = cleanText(req.body?.category || 'Watches', 80);
+    if (!name || !category) return res.status(400).json({ error: 'invalid_brand' });
+    const slug = slugify(name);
+    if (await Brand.exists({ shopId: null, $or: [{ slug }, { name }] })) return res.status(409).json({ error: 'brand_already_exists' });
+    const brand = await Brand.create({ shopId: null, name, slug, category, active: true, featured: false, sortOrder: 0 });
+    await AdminAuditLog.create({ shopId: null, action: 'brand.created_via_eyra', entityType: 'Brand', entityId: String(brand._id), metadata: { name }, ip: 'EYRA server integration' });
+    res.status(201).json({ brand: { id: String(brand._id), name: brand.name, slug: brand.slug, category: brand.category, active: brand.active } });
+  } catch (error) { next(error); }
+});
+
+router.patch('/management/brands/:id', async (req, res, next) => {
+  try {
+    const allowed = ['name', 'category', 'active', 'featured'];
+    if (!Object.keys(req.body || {}).length || Object.keys(req.body || {}).some(key => !allowed.includes(key))) return res.status(400).json({ error: 'invalid_brand_fields' });
+    const brand = await Brand.findOne({ _id: req.params.id, shopId: null });
+    if (!brand) return res.status(404).json({ error: 'brand_not_found' });
+    if (req.body.name !== undefined) {
+      const name = cleanText(req.body.name, 100);
+      if (!name) return res.status(400).json({ error: 'invalid_brand_name' });
+      const slug = slugify(name);
+      if (await Brand.exists({ shopId: null, slug, _id: { $ne: brand._id } })) return res.status(409).json({ error: 'brand_already_exists' });
+      brand.name = name; brand.slug = slug;
+    }
+    if (req.body.category !== undefined) { const category = cleanText(req.body.category, 80); if (!category) return res.status(400).json({ error: 'invalid_brand_category' }); brand.category = category; }
+    for (const key of ['active', 'featured']) if (req.body[key] !== undefined) { if (typeof req.body[key] !== 'boolean') return res.status(400).json({ error: 'invalid_brand_flag' }); brand[key] = req.body[key]; }
+    await brand.save();
+    await AdminAuditLog.create({ shopId: null, action: 'brand.updated_via_eyra', entityType: 'Brand', entityId: String(brand._id), metadata: req.body, ip: 'EYRA server integration' });
+    res.json({ brand: { id: String(brand._id), name: brand.name, slug: brand.slug, category: brand.category, active: brand.active, featured: brand.featured } });
+  } catch (error) { next(error); }
+});
+
 router.get('/orders', async (req, res, next) => {
   try {
     const page = Math.max(1, Math.min(100000, Number.parseInt(req.query.page, 10) || 1));
