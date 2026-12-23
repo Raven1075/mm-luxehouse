@@ -50,8 +50,7 @@ router.get('/management/catalogue', async (req, res, next) => {
     const search = String(req.query.search || '').trim().slice(0, 100);
     const filter = { shopId: null, archived: { $ne: true } };
     if (search) {
-      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\
-router.get('/orders',');
+      const escaped = search.split('').map(char => '.*+?^$' .includes(char) || '()[]{}|\\'.includes(char) ? '\\' + char : char).join('');
       filter.$or = [
         { name: new RegExp(escaped, 'i') },
         { sku: new RegExp(escaped, 'i') },
