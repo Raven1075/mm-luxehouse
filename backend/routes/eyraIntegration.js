@@ -92,4 +92,42 @@ router.get('/orders', async (req, res, next) => {
   }
 });
 
+
+router.get('/overview', async (req, res, next) => {
+  try {
+    const orders = await Order.find({ shopId: null })
+      .select('status createdAt total payment.status')
+      .lean();
+    const byStatus = { new: 0, confirmed: 0, processing: 0, dispatched: 0, delivered: 0, cancelled: 0 };
+    for (const order of orders) {
+      if (Object.prototype.hasOwnProperty.call(byStatus, order.status)) byStatus[order.status] += 1;
+    }
+    const activeOrders = orders.filter(order => order.status !== 'cancelled');
+    const today = new Date();
+    const startOfToday = new Date(today);
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayOrders = activeOrders.filter(order => new Date(order.createdAt) >= startOfToday);
+    const paidOrders = activeOrders.filter(order => order.payment?.status === 'paid');
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      store: 'M&M Luxe House',
+      generatedAt: new Date().toISOString(),
+      totals: {
+        orders: orders.length,
+        activeOrders: activeOrders.length,
+        sales: activeOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0),
+        paidSales: paidOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0),
+        unpaidOrders: activeOrders.filter(order => order.payment?.status !== 'paid').length
+      },
+      today: {
+        orders: todayOrders.length,
+        sales: todayOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0)
+      },
+      byStatus
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 module.exports = router;
