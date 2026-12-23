@@ -68,6 +68,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/delivery', requireDatabase, require('./routes/delivery'));
 const ordersRouter = require('./routes/orders');
 app.use('/api/orders', requireDatabase, ordersRouter);
+app.use('/api/integrations/eyra', requireDatabase, require('./routes/eyraIntegration'));
 
 app.use('/api/catalogue', requireDatabase, require('./routes/catalogue'));
 // SEO endpoints handle database outages gracefully and must remain crawlable.
