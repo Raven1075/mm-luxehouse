@@ -1,6 +1,8 @@
 const express = require('express');
 const crypto = require('crypto');
 const Order = require('../models/Order');
+const AdminAuditLog = require('../models/AdminAuditLog');
+const { STATUSES, canTransition } = require('../services/orderWorkflow');
 
 const router = express.Router();
 
@@ -22,7 +24,10 @@ function verifyEyraRequest(req, res, next) {
   }
 
   const path = req.originalUrl.split('?')[0];
-  const canonical = [timestamp, req.method.toUpperCase(), path].join('\n');
+  const bodyHash = req.method === 'GET' || req.method === 'HEAD'
+    ? ''
+    : crypto.createHash('sha256').update(req.rawBody || Buffer.alloc(0)).digest('hex');
+  const canonical = [timestamp, req.method.toUpperCase(), path, bodyHash].filter((value, index) => index < 3 || value).join('\n');
   const expected = crypto.createHmac('sha256', secret).update(canonical).digest();
   let supplied;
   try { supplied = Buffer.from(signature, 'hex'); } catch (_) { return res.status(401).json({ error: 'invalid_integration_signature' }); }
@@ -124,6 +129,66 @@ router.get('/overview', async (req, res, next) => {
         sales: todayOrders.reduce((sum, order) => sum + (Number(order.total) || 0), 0)
       },
       byStatus
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+router.patch('/orders/:id/status', async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const allowedKeys = ['status', 'expectedStatus', 'workspaceId'];
+    if (Object.keys(body).some(key => !allowedKeys.includes(key))) {
+      return res.status(400).json({ error: 'invalid_update_fields' });
+    }
+    const { status, expectedStatus, workspaceId } = body;
+    if (!workspaceId || typeof workspaceId !== 'string' || !/^[a-f0-9]{24}$/i.test(workspaceId)) {
+      return res.status(400).json({ error: 'invalid_workspace' });
+    }
+    if (!STATUSES.includes(status) || status === 'cancelled' || !STATUSES.includes(expectedStatus)) {
+      return res.status(400).json({ error: 'invalid_order_status' });
+    }
+    const order = await Order.findOne({ _id: req.params.id, shopId: null });
+    if (!order) return res.status(404).json({ error: 'order_not_found' });
+    if (order.status !== expectedStatus) {
+      return res.status(409).json({ error: 'order_status_changed', currentStatus: order.status });
+    }
+    if (!canTransition(order.status, status) || status === order.status) {
+      return res.status(409).json({ error: 'status_transition_not_allowed' });
+    }
+    if (['processing', 'dispatched', 'delivered'].includes(status) &&
+        order.payment?.method === 'paystack' && order.payment.status !== 'paid') {
+      return res.status(409).json({ error: 'payment_confirmation_required' });
+    }
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, shopId: null, status: expectedStatus },
+      {
+        $set: { status },
+        $push: { statusHistory: { from: expectedStatus, to: status, changedByName: 'EYRA Business Workspace' } }
+      },
+      { new: true, runValidators: true }
+    );
+    if (!updated) return res.status(409).json({ error: 'order_status_changed' });
+    await AdminAuditLog.create({
+      shopId: null,
+      actorUserId: null,
+      action: 'order.updated_via_eyra',
+      entityType: 'Order',
+      entityId: String(updated._id),
+      metadata: { from: expectedStatus, to: status, workspaceId, source: 'EYRA' },
+      ip: 'EYRA server integration'
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      order: {
+        id: String(updated._id),
+        orderNumber: updated.orderNumber,
+        status: updated.status,
+        paymentStatus: updated.payment?.status || 'pending',
+        updatedAt: updated.updatedAt
+      }
     });
   } catch (error) {
     next(error);
